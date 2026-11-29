@@ -77,6 +77,72 @@ const lockAfterBillFields = [
 
   const asNumber = (v: number | string | null | undefined): number =>
     v == null || v === "" ? 0 : Number(v);
+
+
+
+const validateFullPrincipalPayment = (): boolean => {
+  if (payType !== "Paying Principle") {
+    return true;
+  }
+
+  const selectedItem = itemsList.find(
+    (itm) => itm.loanId === selectedItemId
+  );
+
+  if (!selectedItem) {
+    alert("Loan item details not found.");
+    return false;
+  }
+
+  const enteredAmount = Number(payAmount);
+  const principalDue = asNumber(selectedItem.due_amount);
+
+  // Allow partial principal payments
+  const isFullPrincipalPayment =
+    principalDue > 0 &&
+    Math.abs(enteredAmount - principalDue) < 0.01;
+
+  if (!isFullPrincipalPayment) {
+    return true;
+  }
+
+  const interestDue = asNumber(
+    selectedItem.due_interest_amount
+  );
+
+  const deliveryStatus = String(
+    selectedItem.deliveryStatus ||
+    selectedItem.delivery_status ||
+    ""
+  ).trim().toLowerCase();
+
+  const errors: string[] = [];
+
+  if (interestDue > 0.005) {
+    errors.push(
+      `Outstanding interest amount is ₹${interestDue}. Please clear the interest first.`
+    );
+  }
+
+  if (deliveryStatus !== "delivered") {
+    errors.push(
+      `Loan item delivery status is "${selectedItem.deliveryStatus || selectedItem.delivery_status || "Unknown"}". Please deliver the item first.`
+    );
+  }
+
+  if (errors.length > 0) {
+    alert(
+      "Cannot complete full principal payment.\n\n" +
+      errors.join("\n\n")
+    );
+    return false;
+  }
+
+  return true;
+};
+
+
+
   const formatMoney = (v: number | string): string => {
     const num = Number(v);
     if (isNaN(num)) return "0"; // fallback if not a valid number
@@ -1274,6 +1340,11 @@ paymentMethod2: itm.paymentMethod2 ?? itm.payment_method2 ?? "",
           <Button
             onClick={async () => {
               if (!selectedItemId || !payAmount) return;
+
+                 // Full principal payment validation
+    if (!validateFullPrincipalPayment()) {
+      return;
+    }
 
               console.log("pay orderId:", selectedItemId);
               console.log("payMethod:", payMethod);

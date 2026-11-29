@@ -310,9 +310,71 @@ const money = (value: number) =>
     });
 
 
+const validateFullPrincipalPayment = (): boolean => {
+  if (payType !== "Paying Principle") {
+    return true;
+  }
+
+  if (!selectedLoanItem) {
+    alert("Loan item details not found.");
+    return false;
+  }
+
+  const enteredAmount = Number(payAmount);
+  const principalDue = asNumber(selectedLoanItem.due_amount);
+
+  // Partial principal payment: allow normally
+  const isFullPrincipalPayment =
+    Math.abs(enteredAmount - principalDue) < 0.01;
+
+  if (!isFullPrincipalPayment) {
+    return true;
+  }
+
+  // Full principal payment: validate both conditions
+  const interestDue = asNumber(
+    selectedLoanItem.due_interest_amount
+  );
+
+  const deliveryStatus = String(
+    selectedLoanItem.deliveryStatus || ""
+  ).trim().toLowerCase();
+
+  const errors: string[] = [];
+
+  if (interestDue > 0.005) {
+    errors.push(
+      `Outstanding interest amount is ₹${interestDue}. Please clear the interest first.`
+    );
+  }
+
+  if (deliveryStatus !== "delivered") {
+    errors.push(
+      `Loan item delivery status is "${selectedLoanItem.deliveryStatus}". Please deliver the item first.`
+    );
+  }
+
+  if (errors.length > 0) {
+    alert(
+      "Cannot complete full principal payment.\n\n" +
+      errors.join("\n\n")
+    );
+    return false;
+  }
+
+  return true;
+};
+
+
+
   
 const submitLoanPayment = async () => {
   if (!selectedItemId || paymentSaving) return;
+
+  // Final validation before API request
+  if (!validateFullPrincipalPayment()) {
+    return;
+  }
 
   setPaymentSaving(true);
 
@@ -837,6 +899,11 @@ if (!loanCustomer) return null;
       alert("Please enter valid payment details");
       return;
     }
+
+    // Validate full principal payment before confirmation
+if (!validateFullPrincipalPayment()) {
+  return;
+}
 
     if (payType === "Adding Principle") {
       if (
