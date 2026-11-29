@@ -171,6 +171,53 @@ useEffect(() => {
 
 
 
+const formatLoanAge = (
+  loanDate: string | null | undefined
+): string => {
+  if (!loanDate) return "-";
+
+  const start = new Date(loanDate);
+
+  if (Number.isNaN(start.getTime())) return "-";
+
+  const now = new Date();
+
+  // Compare calendar dates, not hours/minutes.
+  const startDay = Date.UTC(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate()
+  );
+
+  const todayDay = Date.UTC(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  const elapsedDays = Math.max(
+    0,
+    Math.floor((todayDay - startDay) / 86400000)
+  );
+
+  const months = Math.floor(elapsedDays / 30);
+  const days = elapsedDays % 30;
+
+  if (months > 0 && days > 0) {
+    return `${months} months + ${days} days`;
+  }
+
+  if (months > 0) {
+    return `${months} months`;
+  }
+
+  return `${days} days`;
+};
+
+
+
+
+
   if (loading) return <div className="p-6 text-center">Loading...</div>;
   if (!item) return <div className="p-6 text-center">Item not found</div>;
 
@@ -225,22 +272,29 @@ useEffect(() => {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-8 md:mb-10">
         <div className="rounded-2xl bg-white/10 p-4 md:border-r md:border-purple-300/40 md:bg-transparent md:pr-6">
           {[
-            ["Loan Date", new Date(item.loanDate).toLocaleDateString("en-GB")],
-            ["Item Name", item.itemName],
-            ["Metal", item.metal],
-            ["Gross Weight", item.gross_weight],
-            ["Net Weight", item.net_weight],
-            ["Rate of Interest", item.rate_of_interest],
-            ["Total Amount", item.total_amount],
-          ].map(([label, value]) => (
+  ["Loan Date", new Date(item.loanDate).toLocaleDateString("en-GB")],
+  ["Loan Age", formatLoanAge(item.loanDate)],
+  ["Item Name", item.itemName],
+  ["Metal", item.metal],
+  ["Gross Weight", item.gross_weight],
+  ["Net Weight", item.net_weight],
+  ["Rate of Interest", item.rate_of_interest],
+  ["Total Amount", item.total_amount],
+].map(([label, value]) => (
             <div
               key={label}
               className="mb-2 flex items-start justify-between gap-3 border-b border-white/10 pb-2 text-sm md:block md:border-0 md:pb-0 md:text-lg"
             >
               <span className="font-semibold text-purple-300">{label}:</span>
-              <span className="text-right font-bold text-emerald-300 md:text-left">
-                {value || "—"}
-              </span>
+              <span
+  className={`text-right font-bold md:text-left ${
+    label === "Loan Age"
+      ? "text-orange-400"
+      : "text-emerald-300"
+  }`}
+>
+  {value || "—"}
+</span>
             </div>
           ))}
         </div>

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import api from "@/services/api";
 import hjlogoo from "../../assets/hjlogoo.png";
 import ashadamOffer from "../../assets/ashadamoffer.jpeg"
+import DeliveredStamp from "@/components/DeliveredStamp";
 
 const GenerateBill: React.FC = () => {
   const printRef = useRef<HTMLDivElement>(null);
@@ -172,6 +173,7 @@ const [billSchemeSummary, setBillSchemeSummary] =
     phoneNumber: string;
     emailId: string;
     deliveryStatus: string;
+    deliveredDate?: string | null;
     numberOfOrders: number;
     billTotalAmount: number;
     billDiscountAmount: number;
@@ -1138,6 +1140,18 @@ const offerCouponDiscount = React.useMemo(() => {
 
   if (!bill) return <p className="p-6">Loading Bill Summary...</p>;
 
+
+  const showDeliveredStamp =
+  Boolean(bill.deliveredDate) &&
+  Array.isArray(bill.selectedOrders) &&
+  bill.selectedOrders.length > 0 &&
+  bill.selectedOrders.every(
+    (order) =>
+      String(order.deliveryStatus || "")
+        .trim()
+        .toLowerCase() === "delivered"
+  );
+
 const formatWeight = (value: number | string | null | undefined) => {
   if (value === null || value === undefined || value === "") {
     return "-";
@@ -1596,10 +1610,13 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                 </div>
               )}
           </div>
-        </div>
+                </div>
 
-        {/* Table */}
-<div className="invoice-table-wrapper">
+       
+
+
+
+  <div className="invoice-table-wrapper">
   <table
     className={`invoice-table ${invoiceTableClass} mb-6`}
   >
@@ -1805,8 +1822,10 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                   )) || [],
               )}
             </tbody>
-          </table>
-        </div>
+         </table>
+  </div>
+
+
 
 {billSchemeSummary.length > 0 && (
 <div className="mt-0 mb-1 rounded-xl border border-[#d8b55b] bg-[#fffaf0] px-5 pt-4 pb-1">
@@ -1889,20 +1908,29 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
   </div>
 )}
 
-        {/* Totals */}
-        <div className="flex justify-between  items-start mt-10">
+    {/* TOTALS + DELIVERED STAMP */}
+<div className="flex justify-between items-center gap-4 mt-10">
 
-<div className="w-[420px] flex justify-center mt-3">
-  {isOfferEligible && (
-    <img
-      src={ashadamOffer}
-      alt="Ashadam Offer"
-      className="w-[190px] h-auto object-contain"
-    />
-  )}
-</div>
+  {/* LEFT SIDE - DELIVERED STAMP */}
+  <div className="flex-1 flex justify-center items-center gap-3 min-w-0">
 
-          <div className=" p-4 rounded-3xl border border-orange-900 mr-10">
+    {showDeliveredStamp && bill.deliveredDate && (
+      <DeliveredStamp date={bill.deliveredDate} />
+    )}
+
+    {/* EXISTING ASHADAM OFFER */}
+    {isOfferEligible && (
+      <img
+        src={ashadamOffer}
+        alt="Ashadam Offer"
+        className="w-[150px] h-auto object-contain"
+      />
+    )}
+
+  </div>
+
+
+         <div className="shrink-0 p-4 rounded-3xl border border-orange-900 mr-10">
             <table className="text-sm w-64 table-fixed">
               <tbody>
                 <tr>
