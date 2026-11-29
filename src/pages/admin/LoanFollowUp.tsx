@@ -37,6 +37,7 @@ interface PendingLoanItem {
   paidInterestAmount: number | null;
   dueInterestAmount: number | null;
   deliveryStatus: string | null;
+  activeMonthCount: number | null;
 }
 
 interface FollowUpCustomer {
@@ -63,6 +64,9 @@ interface FollowUpCustomer {
   callCount: number;
 
   pendingItems: PendingLoanItem[];
+
+  alternatePhoneNumber?: string | null;
+checked?: boolean;
 }
 
 interface PendingPageResponse {
@@ -101,7 +105,7 @@ interface SearchResult {
   lastCallResult: string | null;
   nextFollowUpDate: string | null;
   callCount: number;
-
+alternatePhoneNumber?: string | null;
   bills: any[];
   paymentHistory: any[];
   callHistory: any[];
@@ -171,6 +175,9 @@ const [loadingTransactions, setLoadingTransactions] =
 
 const [transactionError, setTransactionError] =
   useState("");
+
+  const [savingCheckIds, setSavingCheckIds] =
+  useState<Set<number>>(new Set());
 
   const authConfig = {
     headers: {
@@ -373,6 +380,102 @@ setPendingTotalPages(
 
   setCallSuccess("");
 };
+
+
+const formatLoanAge = (
+  loanDate: string | number | Date | null | undefined
+): string => {
+  if (!loanDate) return "-";
+
+  const start = new Date(loanDate);
+
+  if (Number.isNaN(start.getTime())) return "-";
+
+  const now = new Date();
+
+  // Compare calendar dates, not hours/minutes.
+  const startDay = Date.UTC(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate()
+  );
+
+  const todayDay = Date.UTC(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  const elapsedDays = Math.max(
+    0,
+    Math.floor((todayDay - startDay) / 86400000)
+  );
+
+  const months = Math.floor(elapsedDays / 30);
+  const days = elapsedDays % 30;
+
+  if (months > 0 && days > 0) {
+    return `${months} month${months > 1 ? "s" : ""} + ${days} day${days > 1 ? "s" : ""}`;
+  }
+
+  if (months > 0) {
+    return `${months} month${months > 1 ? "s" : ""}`;
+  }
+
+  return `${days} day${days !== 1 ? "s" : ""}`;
+};
+
+const openSearchResultStatus = (result: SearchResult) => {
+  // Convert the search response into the same customer
+  // structure used by the existing status-update dialog.
+  const pendingItems = (result.bills || []).flatMap((bill: any) =>
+    (bill.selectedItems || [])
+      .filter(
+        (item: any) =>
+          String(item.deliveryStatus || bill.deliveryStatus).toLowerCase() ===
+          "pending"
+      )
+      .map((item: any) => ({
+        loanId: item.loanId,
+        loanBillId: bill.loanBillId,
+        loanBillNumber: bill.loanBillNumber,
+        loanDate: item.loanDate,
+        metal: item.metal,
+        itemName: item.itemName,
+        grossWeight: item.gross_weight ?? item.grossWeight ?? 0,
+        netWeight: item.net_weight ?? item.netWeight ?? 0,
+        totalAmount: item.total_amount ?? item.totalAmount ?? 0,
+        paidAmount: item.paid_amount ?? item.paidAmount ?? 0,
+        dueAmount: item.due_amount ?? item.dueAmount ?? 0,
+        paidInterestAmount:
+          item.paid_interest_amount ?? item.paidInterestAmount ?? 0,
+        dueInterestAmount:
+          item.due_interest_amount ?? item.dueInterestAmount ?? 0,
+        deliveryStatus: item.deliveryStatus || bill.deliveryStatus,
+      }))
+  );
+
+  openCallDialog({
+    customerLoanId: result.customerLoanId,
+    customerName: result.customerName,
+    phoneNumber: result.phoneNumber,
+alternatePhoneNumber: result.alternatePhoneNumber,
+village: result.village,
+    pendingItemCount: pendingItems.length,
+    totalAmount: result.totalAmount,
+    paidAmount: result.paidAmount,
+    dueAmount: result.dueAmount,
+    paidInterestAmount: result.paidInterestAmount,
+    dueInterestAmount: result.dueInterestAmount,
+    oldestPendingLoanDate: pendingItems[0]?.loanDate ?? null,
+    followUpStatus: result.followUpStatus,
+    lastCallResult: result.lastCallResult,
+    nextFollowUpDate: result.nextFollowUpDate,
+    callCount: result.callCount,
+    pendingItems,
+  });
+};
+
 
 const closeCallDialog = () => {
   if (savingCall) return;
@@ -579,6 +682,75 @@ const openTransactions = async (
   }
 };
 
+const updateCustomerChecked = async (
+  customer: FollowUpCustomer,
+  checked: boolean
+) => {
+  const customerLoanId = customer.customerLoanId;
+  const tab = activeTab;
+
+  setSavingCheckIds((previous) => {
+    const next = new Set(previous);
+    next.add(customerLoanId);
+    return next;
+  });
+
+  try {
+    await api.patch(
+      `/sales/loan-followup/${customerLoanId}/check`,
+      {
+        checked,
+        tab,
+      },
+      authConfig
+    );
+
+    const updateList = (
+      list: FollowUpCustomer[]
+    ) =>
+      list.map((item) =>
+        item.customerLoanId === customerLoanId
+          ? { ...item, checked }
+          : item
+      );
+
+    switch (tab) {
+      case "PENDING":
+        setPending(updateList);
+        break;
+
+      case "TODAY":
+        setToday(updateList);
+        break;
+
+      case "MISSED":
+        setMissed(updateList);
+        break;
+
+      case "RETRY":
+        setRetry(updateList);
+        break;
+
+      case "UPCOMING":
+        setUpcoming(updateList);
+        break;
+    }
+  } catch (err: any) {
+    console.error("Failed to update follow-up checkbox", err);
+
+    alert(
+      err?.response?.data?.message ||
+      "Unable to update checkbox. Please try again."
+    );
+  } finally {
+    setSavingCheckIds((previous) => {
+      const next = new Set(previous);
+      next.delete(customerLoanId);
+      return next;
+    });
+  }
+};
+
 const closeTransactions = () => {
   setTransactionItem(null);
   setTransactions([]);
@@ -752,12 +924,30 @@ const closeTransactions = () => {
                 </div>
               </div>
 
-              <a
-                href={`tel:${searchResult.phoneNumber}`}
-                className="self-start rounded-xl bg-green-600 px-5 py-3 font-bold text-white"
-              >
-                📞 {searchResult.phoneNumber}
-              </a>
+             <div className="flex flex-wrap items-center gap-2 self-start">
+  <a
+    href={`tel:${searchResult.phoneNumber}`}
+    className="rounded-xl bg-green-600 px-5 py-3 font-bold text-white"
+  >
+    📞 {searchResult.phoneNumber}
+  </a>
+  {searchResult.alternatePhoneNumber && (
+  <a
+    href={`tel:${searchResult.alternatePhoneNumber}`}
+    className="rounded-xl bg-blue-50 px-4 py-3 font-bold text-blue-700"
+  >
+    📞 {searchResult.alternatePhoneNumber}
+  </a>
+)}
+
+  <button
+    type="button"
+    onClick={() => openSearchResultStatus(searchResult)}
+    className="rounded-xl bg-blue-600 px-5 py-3 font-bold text-white transition hover:bg-blue-700"
+  >
+    Update Status
+  </button>
+</div>
 
             </div>
 
@@ -862,9 +1052,9 @@ const closeTransactions = () => {
 
                       <div className="flex flex-wrap items-center justify-between gap-2">
 
-                        <div className="font-extrabold text-violet-700">
-                          {bill.loanBillNumber}
-                        </div>
+                        <div className="inline-flex items-center rounded-lg border border-violet-200 bg-violet-50 px-4 py-2 text-lg font-extrabold text-violet-800 shadow-sm">
+  {bill.loanBillNumber}
+</div>
 
                         <span
                           className={`rounded-full px-3 py-1 text-xs font-bold ${
@@ -937,9 +1127,17 @@ const closeTransactions = () => {
             {item.net_weight ?? 0} g
           </div>
 
-          <div className="mt-1 text-xs font-semibold text-gray-400">
-            Loan Item #{item.loanId}
-          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+  <div className="mt-2 flex flex-wrap items-center gap-2">
+  <span className="rounded-lg bg-blue-50 px-3 py-1 text-sm font-bold text-blue-800">
+    Loan Age: {formatLoanAge(item.loanDate)}
+  </span>
+
+  <span className="text-xs font-semibold text-gray-400">
+    Loan Item #{item.loanId}
+  </span>
+</div>
+</div>
         </div>
 
         <button
@@ -1231,51 +1429,76 @@ const closeTransactions = () => {
     >
       📞 {customer.phoneNumber}
     </a>
+    {customer.alternatePhoneNumber && (
+  <a
+    href={`tel:${customer.alternatePhoneNumber}`}
+    className="mt-1 block text-sm font-semibold text-blue-700"
+  >
+    📞 Alternate: {customer.alternatePhoneNumber}
+  </a>
+)}
   </div>
 
 </div>
 
-                      <div className="mt-1 text-sm text-gray-500">
-                        {customer.village || "-"}
-                      </div>
-
-                      <a
-                        href={`tel:${customer.phoneNumber}`}
-                        className="mt-2 inline-block font-bold text-green-700"
-                      >
-                        📞 {customer.phoneNumber}
-                      </a>
+                    
 
                     </div>
 
-                    <div className="flex flex-wrap items-start gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
 
-                      {customer.followUpStatus && (
-                        <span className="rounded-full bg-violet-100 px-3 py-1.5 text-xs font-bold text-violet-700">
-                          {customer.followUpStatus}
-                        </span>
-                      )}
+  {customer.followUpStatus && (
+    <span className="rounded-full bg-violet-100 px-3 py-1.5 text-xs font-bold text-violet-700">
+      {customer.followUpStatus}
+    </span>
+  )}
 
-                      {customer.nextFollowUpDate && (
-                        <span className="rounded-full bg-blue-100 px-3 py-1.5 text-xs font-bold text-blue-700">
-                          {formatDate(
-                            customer.nextFollowUpDate
-                          )}
-                        </span>
-                      )}
+  <label
+    className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-bold transition ${
+      customer.checked
+        ? "border-amber-300 bg-amber-50 text-amber-700"
+        : "border-gray-200 bg-gray-50 text-gray-600"
+    } ${
+      savingCheckIds.has(customer.customerLoanId)
+        ? "cursor-wait opacity-50"
+        : ""
+    }`}
+  >
+    <input
+      type="checkbox"
+      checked={Boolean(customer.checked)}
+      disabled={savingCheckIds.has(customer.customerLoanId)}
+      onChange={(e) =>
+        updateCustomerChecked(customer, e.target.checked)
+      }
+      className="sr-only"
+    />
 
-                    </div>
+    <span className="text-xl leading-none">
+      {customer.checked ? "★" : "☆"}
+    </span>
+
+    <span>
+      {customer.checked ? "Marked" : "Mark"}
+    </span>
+  </label>
+
+  {customer.nextFollowUpDate && (
+    <span className="rounded-full bg-blue-100 px-3 py-1.5 text-xs font-bold text-blue-700">
+      {formatDate(customer.nextFollowUpDate)}
+    </span>
+  )}
+
+</div>
 
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
 
                     <InfoBox
-                      label="Pending Items"
-                      value={
-                        customer.pendingItemCount
-                      }
-                    />
+  label="Eligible Items"
+  value={customer.pendingItemCount}
+/>
 
                     <InfoBox
                       label="Oldest Loan"
@@ -1319,11 +1542,17 @@ const closeTransactions = () => {
                                 {item.itemName || "-"}
                               </div>
 
-                              <div className="text-sm text-gray-500">
-                                {item.loanBillNumber ||
-                                  "-"}{" "}
-                                • {item.metal || "-"}
-                              </div>
+                              <div className="mt-2 flex flex-wrap items-center gap-2">
+
+  <span className="rounded-lg border border-violet-200 bg-violet-50 px-3 py-1 text-sm font-extrabold text-violet-800">
+    {item.loanBillNumber || "-"}
+  </span>
+
+  <span className="text-sm font-semibold text-gray-500">
+    {item.metal || "-"}
+  </span>
+
+</div>
 
                             </div>
 
@@ -1343,16 +1572,23 @@ const closeTransactions = () => {
 
                           </div>
 
-                          <div className="mt-2 text-xs text-gray-500">
-                            Loan:{" "}
-                            {formatDate(
-                              item.loanDate
-                            )}{" "}
-                            • Gross{" "}
-                            {item.grossWeight ?? 0} g •
-                            Net{" "}
-                            {item.netWeight ?? 0} g
-                          </div>
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-500">
+
+  <span>
+    Loan Date: {formatDate(item.loanDate)}
+  </span>
+
+  <span>
+    Gross: {item.grossWeight ?? 0} g
+  </span>
+
+  <span>
+    Net: {item.netWeight ?? 0} g
+  </span>
+
+ 
+
+</div>
 
                         </div>
                       )
@@ -1390,14 +1626,12 @@ const closeTransactions = () => {
                       View Full History
                     </button>
 
-                   <button
+            <button
   type="button"
-  onClick={() =>
-    openCallDialog(customer)
-  }
-  className="rounded-xl bg-green-600 px-5 py-3 font-bold text-white transition hover:bg-green-700"
+  onClick={() => openCallDialog(customer)}
+  className="rounded-xl bg-blue-600 px-5 py-3 font-bold text-white transition hover:bg-blue-700"
 >
-  📞 Call Customer
+  Update Status
 </button>
 
                   </div>
@@ -1469,17 +1703,23 @@ const closeTransactions = () => {
         >
           📞 {callCustomer.phoneNumber}
         </a>
+        {callCustomer.alternatePhoneNumber && (
+  <a
+    href={`tel:${callCustomer.alternatePhoneNumber}`}
+    className="mt-1 block font-semibold text-blue-700"
+  >
+    📞 Alternate: {callCustomer.alternatePhoneNumber}
+  </a>
+)}
       </div>
 
       {/* CURRENT LOAN */}
 
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         <SummaryBox
-          label="Pending Items"
-          value={
-            callCustomer.pendingItemCount
-          }
-        />
+  label="Eligible Items"
+  value={callCustomer.pendingItemCount}
+/>
 
         <SummaryBox
           label="Calls"
