@@ -74,14 +74,16 @@ const DeliveredStamp: React.FC<DeliveredStampProps> = ({ date }) => {
   fill="#172F9F"
   fontSize="17"
   fontWeight="900"
-  letterSpacing="0.8"
+  letterSpacing="1"
+  style={{ wordSpacing: "8px" }}
 >
   <textPath
     href="#topCurve"
     startOffset="50%"
     textAnchor="middle"
+    
   >
-    HAMBIRE JEWELLERY
+    HAMBIRE  JEWELLERY
   </textPath>
 </text>
 
@@ -91,20 +93,21 @@ const DeliveredStamp: React.FC<DeliveredStampProps> = ({ date }) => {
   fontSize="17"
   fontWeight="900"
   letterSpacing="1"
+  style={{ wordSpacing: "5px" }}
 >
   <textPath
     href="#bottomCurve"
     startOffset="50%"
     textAnchor="middle"
   >
-   SINCE 1977{"   .  "}RAMAYAMPET
+   SINCE 1977 . RAMAYAMPET
   </textPath>
 </text>
 
         {/* LEFT STAR */}
         <text
           x="31"
-          y="120"
+          y="118"
           fill="#172F9F"
           fontSize="19"
           textAnchor="middle"
