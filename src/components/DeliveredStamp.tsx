@@ -97,14 +97,14 @@ const DeliveredStamp: React.FC<DeliveredStampProps> = ({ date }) => {
     startOffset="50%"
     textAnchor="middle"
   >
-    RAMAYAMPET
+   SINCE 1977{"   .  "}RAMAYAMPET
   </textPath>
 </text>
 
         {/* LEFT STAR */}
         <text
-          x="36"
-          y="137"
+          x="31"
+          y="120"
           fill="#172F9F"
           fontSize="19"
           textAnchor="middle"
@@ -114,8 +114,8 @@ const DeliveredStamp: React.FC<DeliveredStampProps> = ({ date }) => {
 
         {/* RIGHT STAR */}
         <text
-          x="204"
-          y="137"
+          x="208"
+          y="118"
           fill="#172F9F"
           fontSize="19"
           textAnchor="middle"
