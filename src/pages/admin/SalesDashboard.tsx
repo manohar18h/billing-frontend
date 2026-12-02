@@ -194,6 +194,20 @@ const totalRemaining =
     Pending loans, reminders and customer follow-ups.
   </p>
 </Paper>
+<Paper
+  onClick={() => navigate("/sales/order-followup")}
+  className="cursor-pointer p-6 rounded-3xl hover:shadow-xl transition border border-orange-200"
+>
+  <div className="text-4xl mb-3">📦</div>
+
+  <Typography variant="h6" fontWeight={800}>
+    Orders Follow-up
+  </Typography>
+
+  <p className="text-sm text-gray-500 mt-1">
+    Track pending deliveries, payment dues and customer reminders.
+  </p>
+</Paper>
 </div>
 
 {/* RFID TAGGING WORK - READ ONLY */}

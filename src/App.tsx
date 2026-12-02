@@ -16,6 +16,7 @@ import SalesDashboard from "./pages/admin/SalesDashboard";
 import Products from "./pages/admin/Products";
 import { isTokenExpired, logout } from "./utils/auth";
 import LoanFollowUp from "./pages/admin/LoanFollowUp";
+import OrderFollowUp from "./pages/admin/OrderFollowUp";
 
 const App = () => {
   useEffect(() => {
@@ -39,7 +40,6 @@ const App = () => {
       <Routes>
         <Route path="/login" element={<LoginScreen />} />
         <Route path="/admin/*" element={<WrappedAdminPanel />} />
-
         <Route path="/sales" element={<SalesDashboard />} />
         <Route path="/sales/products" element={<Products />} />
         <Route path="/sales/stock-box" element={<SalesPage mode="stockBox" />} />
@@ -47,6 +47,10 @@ const App = () => {
 <Route
   path="/sales/loan-followup"
   element={<LoanFollowUp />}
+/>
+<Route
+  path="/sales/order-followup"
+  element={<OrderFollowUp />}
 />
         <Route
           path="/sales/stock-box-details/:stockBoxId"
