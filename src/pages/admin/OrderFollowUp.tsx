@@ -65,17 +65,10 @@ interface PendingPageResponse {
 
 type SearchType = "BILL" | "PHONE";
 
-type FollowUpFilter =
-  | "ALL"
-  | "PENDING_DELIVERY"
-  | "DELIVERED_DUE";
+type FollowUpFilter = "PENDING_DELIVERY" | "DELIVERED_DUE";
 
 interface OrderFollowUpDashboardResponse {
-  pending: PendingPageResponse;
-  today: FollowUpCustomer[];
-  missed: FollowUpCustomer[];
-  retry: FollowUpCustomer[];
-  upcoming: FollowUpCustomer[];
+  records: PendingPageResponse;
   counts: {
     pending: number;
     today: number;
@@ -84,6 +77,7 @@ interface OrderFollowUpDashboardResponse {
     upcoming: number;
   };
 }
+
 
 const PAGE_SIZE = 25;
 
@@ -96,16 +90,19 @@ const OrderFollowUp: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>("PENDING");
 
 
-  const [followUpFilter, setFollowUpFilter] =
-  useState<FollowUpFilter>("ALL");
+    const [tabCounts, setTabCounts] = useState({
+    pending: 0,
+    today: 0,
+    missed: 0,
+    retry: 0,
+    upcoming: 0,
+  });
 
-const [dashboardCounts, setDashboardCounts] = useState({
-  pending: 0,
-  today: 0,
-  missed: 0,
-  retry: 0,
-  upcoming: 0,
-});
+  // Load one follow-up category at a time; never request ALL.
+  const [followUpFilter, setFollowUpFilter] =
+    useState<FollowUpFilter>("PENDING_DELIVERY");
+
+
 
   const [pending, setPending] = useState<FollowUpCustomer[]>([]);
   const [today, setToday] = useState<FollowUpCustomer[]>([]);
@@ -153,63 +150,74 @@ const loadFollowUps = useCallback(async () => {
   try {
     const response =
       await api.get<OrderFollowUpDashboardResponse>(
-        `/sales/order-followup/dashboard?filter=${followUpFilter}&page=${pendingPage}&size=${PAGE_SIZE}`,
+        `/sales/order-followup/dashboard?filter=${followUpFilter}&tab=${activeTab}&page=${pendingPage}&size=${PAGE_SIZE}`,
         authConfig
       );
 
-    const data = response.data;
+    const records = response.data?.records;
 
-    // Pending customers with pagination
-    setPending(
-      Array.isArray(data?.pending?.content)
-        ? data.pending.content
-        : []
-    );
+    const content = Array.isArray(records?.content)
+      ? records.content
+      : [];
 
-    setPendingTotalElements(
-      Number(data?.pending?.totalElements || 0)
-    );
+    // Update only the selected tab.
+    switch (activeTab) {
+      case "TODAY":
+        setToday(content);
+        break;
 
-    setPendingTotalPages(
-      Number(data?.pending?.totalPages || 0)
-    );
+      case "MISSED":
+        setMissed(content);
+        break;
 
-    // Other four tabs
-    setToday(
-      Array.isArray(data?.today) ? data.today : []
-    );
+      case "RETRY":
+        setRetry(content);
+        break;
 
-    setMissed(
-      Array.isArray(data?.missed) ? data.missed : []
-    );
+      case "UPCOMING":
+        setUpcoming(content);
+        break;
 
-    setRetry(
-      Array.isArray(data?.retry) ? data.retry : []
-    );
+      case "PENDING":
+      default:
+        setPending(content);
 
-    setUpcoming(
-      Array.isArray(data?.upcoming) ? data.upcoming : []
-    );
+        setPendingTotalElements(
+          Number(records?.totalElements || 0)
+        );
 
-    // Counts from backend
-    setDashboardCounts({
-      pending: Number(data?.counts?.pending || 0),
-      today: Number(data?.counts?.today || 0),
-      missed: Number(data?.counts?.missed || 0),
-      retry: Number(data?.counts?.retry || 0),
-      upcoming: Number(data?.counts?.upcoming || 0),
-    });
+        setPendingTotalPages(
+          Number(records?.totalPages || 0)
+        );
+        break;
+
+
+    }
+setTabCounts({
+  pending: response.data?.counts?.pending ?? 0,
+  today: response.data?.counts?.today ?? 0,
+  missed: response.data?.counts?.missed ?? 0,
+  retry: response.data?.counts?.retry ?? 0,
+  upcoming: response.data?.counts?.upcoming ?? 0,
+});
 
   } catch (err) {
-    console.error("Orders Follow-up dashboard API failed:", err);
+    console.error(
+      "Orders Follow-up dashboard API failed:",
+      err
+    );
 
     setError("Unable to load Orders Follow-up dashboard.");
 
   } finally {
     setLoading(false);
   }
-}, [token, followUpFilter, pendingPage]);
-
+}, [
+  token,
+  followUpFilter,
+  activeTab,
+  pendingPage
+]);
 
   useEffect(() => {
     if (role !== "SALES" || !token) return;
@@ -932,21 +940,7 @@ pendingDeliveryCount: eligibleItems.filter(
     <button
       type="button"
       onClick={() => {
-        setPendingPage(0);
-        setFollowUpFilter("ALL");
-      }}
-      className={`rounded-xl border px-5 py-3 text-sm font-bold transition ${
-        followUpFilter === "ALL"
-          ? "border-amber-500 bg-amber-500 text-white shadow-md"
-          : "border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100"
-      }`}
-    >
-      All Follow-ups
-    </button>
-
-    <button
-      type="button"
-      onClick={() => {
+        setActiveTab("PENDING");
         setPendingPage(0);
         setFollowUpFilter("PENDING_DELIVERY");
       }}
@@ -962,6 +956,7 @@ pendingDeliveryCount: eligibleItems.filter(
     <button
       type="button"
       onClick={() => {
+        setActiveTab("PENDING");
         setPendingPage(0);
         setFollowUpFilter("DELIVERED_DUE");
       }}
@@ -977,51 +972,47 @@ pendingDeliveryCount: eligibleItems.filter(
   </div>
 
   <p className="mt-3 text-xs text-gray-500">
-    Select a filter to update all five follow-up tabs and their customer counts.
+    Only the selected category is requested. Choose either pending delivery or delivered bills with payment due.
   </p>
 
 </div>
 
-        {/* COUNTS */}
-      {/* COUNTS */}
-<div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
+<div className="mb-5 flex flex-wrap gap-3">
+  {([
+    ["PENDING", "Pending", tabCounts.pending],
+    ["TODAY", "Today's Reminders", tabCounts.today],
+    ["MISSED", "Missed Calls", tabCounts.missed],
+    ["RETRY", "Retry", tabCounts.retry],
+    ["UPCOMING", "Upcoming", tabCounts.upcoming],
+  ] as [TabType, string, number][]).map(([tab, label, count]) => (
+    <button
+      key={tab}
+      type="button"
+      onClick={() => {
+        setPendingPage(0);
+        setActiveTab(tab);
+      }}
+      className={`flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-bold transition ${
+        activeTab === tab
+          ? "border-amber-600 bg-amber-600 text-white"
+          : "border-gray-200 bg-white text-gray-700 hover:bg-gray-100"
+      }`}
+    >
+      <span>{label}</span>
 
-  <CountCard
-    label="Pending"
-    value={dashboardCounts.pending}
-    active={activeTab === "PENDING"}
-    onClick={() => setActiveTab("PENDING")}
-  />
-
-  <CountCard
-    label="Today's Reminders"
-    value={dashboardCounts.today}
-    active={activeTab === "TODAY"}
-    onClick={() => setActiveTab("TODAY")}
-  />
-
-  <CountCard
-    label="Missed Calls"
-    value={dashboardCounts.missed}
-    active={activeTab === "MISSED"}
-    onClick={() => setActiveTab("MISSED")}
-  />
-
-  <CountCard
-    label="Retry"
-    value={dashboardCounts.retry}
-    active={activeTab === "RETRY"}
-    onClick={() => setActiveTab("RETRY")}
-  />
-
-  <CountCard
-    label="Upcoming"
-    value={dashboardCounts.upcoming}
-    active={activeTab === "UPCOMING"}
-    onClick={() => setActiveTab("UPCOMING")}
-  />
-
+      <span
+        className={`min-w-[25px] rounded-full px-2 py-1 text-xs font-extrabold ${
+          activeTab === tab
+            ? "bg-white/20 text-white"
+            : "bg-gray-100 text-gray-700"
+        }`}
+      >
+        {count}
+      </span>
+    </button>
+  ))}
 </div>
+
 
         {/* CUSTOMER QUEUE */}
         <div className="rounded-3xl border border-gray-200 bg-white p-4 shadow-lg md:p-6">
