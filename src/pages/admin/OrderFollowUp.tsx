@@ -153,6 +153,8 @@ const loadFollowUps = useCallback(async () => {
         `/sales/order-followup/dashboard?filter=${followUpFilter}&tab=${activeTab}&page=${pendingPage}&size=${PAGE_SIZE}`,
         authConfig
       );
+   
+
 
     const records = response.data?.records;
 
@@ -160,6 +162,8 @@ const loadFollowUps = useCallback(async () => {
       ? records.content
       : [];
 
+
+      
     // Update only the selected tab.
     switch (activeTab) {
       case "TODAY":
@@ -192,6 +196,8 @@ const loadFollowUps = useCallback(async () => {
         break;
 
 
+
+
     }
 setTabCounts({
   pending: response.data?.counts?.pending ?? 0,
@@ -200,6 +206,8 @@ setTabCounts({
   retry: response.data?.counts?.retry ?? 0,
   upcoming: response.data?.counts?.upcoming ?? 0,
 });
+
+
 
   } catch (err) {
     console.error(
