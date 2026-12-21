@@ -39,6 +39,8 @@ interface selectedItems {
   paid_interest_amount: number;
   due_interest_amount: number;
   active_month_count: number;
+  bookingBenefitAccrued?: number;
+bookingBenefitPaid?: number;
 }
 
 interface LoanCustomerProfile {
@@ -550,6 +552,24 @@ const totalInterestDueAmount =
   });
 };
 
+const isBookingItem = (itemName?: string) =>
+  String(itemName || "")
+    .split(",")
+    .some((name) => name.trim().toLowerCase() === "booking");
+
+const isBookingOnlyBill = (bill: LoanBilling) =>
+  (bill.selectedItems || []).length > 0 &&
+  bill.selectedItems.every((item) => isBookingItem(item.itemName));
+
+const getBookingBenefit = (
+  bill: LoanBilling,
+  field: "bookingBenefitAccrued" | "bookingBenefitPaid"
+) =>
+  (bill.selectedItems || []).reduce(
+    (sum, item) => sum + Number(item[field] || 0),
+    0
+  );
+
   return (
     <div>
       <div className="mt-10 flex flex-col items-center justify-center">
@@ -741,93 +761,101 @@ const totalInterestDueAmount =
               overflowX: "auto", // allows horizontal scrolling on small screens
             }}
           >
-            <table className="w-full min-w-[900px] border-collapse border border-gray-300">
-              <thead className="bg-gray-200">
-                <tr>
-                  <th className="border px-3 py-2">Billing Date</th>
-                  <th className="border px-3 py-2">Bill Number</th>
-                  <th className="border px-3 py-2">Total Amount</th>
-                  <th className="border px-3 py-2">Paid</th>
-                  <th className="border px-3 py-2">Due</th>
-                  <th className="border px-3 py-2">I.Due</th>
-                  <th className="border px-3 py-2">Delivery Status</th>
-                  <th className="border px-3 py-2">View</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loanBillingData.length === 0 ? (
+        
+<table className="w-full min-w-[1100px] border-collapse border border-gray-300">
+  <thead className="bg-gray-200">
   <tr>
-    <td
-      colSpan={8}
-      className="border px-3 py-8 text-center text-gray-500"
-    >
-      No billing history available. You can add a new loan item.
-    </td>
+    <th className="border px-3 py-2">Billing Date</th>
+    <th className="border px-3 py-2">Bill Number</th>
+    <th className="border px-3 py-2">Amount / Booking Principal</th>
+    <th className="border px-3 py-2">Paid</th>
+    <th className="border px-3 py-2">Due</th>
+    <th className="border px-3 py-2">I.Due</th>
+    <th className="border px-3 py-2">Accrued Benefit</th>
+    <th className="border px-3 py-2">Paid Benefit</th>
+    <th className="border px-3 py-2">Delivery Status</th>
+    <th className="border px-3 py-2">View</th>
   </tr>
-) : (
-  loanBillingData.map((bill) => (
-                  <tr key={bill.loanBillId} className="text-center">
-                    <td className="border px-3 py-2">
-                      {bill.loanBillId
-                        ? new Date(bill.loanBillingDate).toLocaleString()
-                        : "N/A"}
-                    </td>
-                    <td className="border px-3 py-2">{bill.loanBillNumber}</td>
-                    <td className="border px-3 py-2 text-yellow-600 font-semibold">
-                      {bill.totalAmount.toFixed(2)}
-                    </td>
+</thead>
 
-                    <td className="border px-3 py-2 text-green-600 font-semibold">
-                      {bill.paidAmount.toFixed(2)}
-                    </td>
-                    <td
-                      className={`border px-3 py-2 ${
-                        bill.dueAmount !== 0 ? "text-red-600 font-semibold" : ""
-                      }`}
-                    >
-                      {bill.dueAmount.toFixed(2)}
-                    </td>
+  <tbody>
+    {loanBillingData.length === 0 ? (
+      <tr>
+        <td colSpan={10} className="border px-3 py-8 text-center text-gray-500">
+          No billing history available. You can add a new loan item.
+        </td>
+      </tr>
+    ) : (
+      loanBillingData.map((bill) => {
+        const bookingOnly = isBookingOnlyBill(bill);
 
-                    <td className="border px-3 py-2">
-                      {bill.dueInterestAmount.toFixed(2)}
-                    </td>
+        return (
+          <tr key={bill.loanBillId} className="text-center">
+            <td className="border px-3 py-2">
+              {bill.loanBillId
+                ? new Date(bill.loanBillingDate).toLocaleString()
+                : "N/A"}
+            </td>
 
-                    <td
-                      className={`border px-3 py-2 font-semibold ${
-                        bill.deliveryStatus === "Pending"
-                          ? "text-yellow-600"
-                          : bill.deliveryStatus === "Delivered"
-                          ? "text-green-600"
-                          : bill.deliveryStatus === "Canceled"
-                          ? "text-red-600"
-                          : ""
-                      }`}
-                    >
-                      {bill.deliveryStatus}
-                    </td>
-                    <td className="border px-3 py-2">
-                      <IconButton
-                        size="medium"
-                        color="primary"
-                        sx={{
-                          "&:hover": { backgroundColor: "#E0E0E0" },
-                        }}
-                        onClick={() => {
-                          localStorage.setItem(
-                            "billLoanNumber",
-                            bill.loanBillNumber
-                          );
-                          navigate("/admin/bill-loan-details");
-                        }}
-                      >
-                        <VisibilityIcon fontSize="medium" />
-                      </IconButton>
-                    </td>
-                  </tr>
-               ))
-)}
-              </tbody>
-            </table>
+            <td className="border px-3 py-2">
+              {bill.loanBillNumber}
+            </td>
+
+            <td className="border px-3 py-2 text-yellow-600 font-semibold">
+              {Number(bill.totalAmount || 0).toFixed(2)}
+            </td>
+
+           {/* Normal loan columns */}
+<td className="border px-3 py-2 text-green-600 font-semibold">
+  {Number(bill.paidAmount || 0).toFixed(2)}
+</td>
+
+<td className="border px-3 py-2 text-red-600 font-semibold">
+  {bookingOnly ? "-" : Number(bill.dueAmount || 0).toFixed(2)}
+</td>
+
+<td className="border px-3 py-2">
+  {bookingOnly ? "-" : Number(bill.dueInterestAmount || 0).toFixed(2)}
+</td>
+
+{/* Booking columns */}
+<td className="border px-3 py-2 text-purple-600 font-semibold">
+  {bookingOnly
+    ? getBookingBenefit(bill, "bookingBenefitAccrued").toFixed(2)
+    : "-"}
+</td>
+
+<td className="border px-3 py-2 text-green-600 font-semibold">
+  {bookingOnly
+    ? getBookingBenefit(bill, "bookingBenefitPaid").toFixed(2)
+    : "-"}
+</td>
+
+          
+
+            <td className="border px-3 py-2 font-semibold">
+              {bill.deliveryStatus}
+            </td>
+
+            <td className="border px-3 py-2">
+              <IconButton
+                size="medium"
+                color="primary"
+                onClick={() => {
+                  localStorage.setItem("billLoanNumber", bill.loanBillNumber);
+                  navigate("/admin/bill-loan-details");
+                }}
+              >
+                <VisibilityIcon fontSize="medium" />
+              </IconButton>
+            </td>
+          </tr>
+        );
+      })
+    )}
+  </tbody>
+</table>
+
           </Box>
         </div>
       </div>

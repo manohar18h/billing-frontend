@@ -38,6 +38,11 @@ interface selectedItems {
   active_month_count: number;
   rate_of_interest: number;
 version: number;
+
+bookingBenefitAccrued?: number;
+bookingBenefitPaid?: number;
+net_weight?: number;
+itemStatus?: string;
 }
 
 export interface LoanCustomer {
@@ -93,8 +98,14 @@ const [paymentSaving, setPaymentSaving] = useState(false);
   const signPad = useRef<any>(null);
   const [startSignature, setStartSignature] = useState<string | null>(null);
   const [endSignature, setEndSignature] = useState<string | null>(null);
-
+const [bookingDialogOpen, setBookingDialogOpen] = useState(false);
+const [bookingWeight, setBookingWeight] = useState("");
+const [bookingRate, setBookingRate] = useState("");
+const [bookingPaymentMethod, setBookingPaymentMethod] = useState("");
+const [bookingDescription, setBookingDescription] = useState("");
+const [bookingSaving, setBookingSaving] = useState(false);
   const checkBackFrom = localStorage.getItem("checkBackFrom");
+  const [bookingOriginalRate, setBookingOriginalRate] = useState("");
 const [payDescription, setPayDescription] = useState("");
   const handleBackClick = () => {
     if (checkBackFrom === "billLoanNumber" || checkBackFrom === "Loan") {
@@ -246,6 +257,10 @@ const [payDescription, setPayDescription] = useState("");
     v == null || v === "" ? 0 : Number(v);
 
 
+const isBookingItem = (itemName?: string) =>
+  String(itemName || "")
+    .split(",")
+    .some((name) => name.trim().toLowerCase() === "booking");
 
   const selectedLoanItem = items.find(
   (item) => item.loanId === selectedItemId
@@ -265,13 +280,19 @@ const currentInterestDue = asNumber(
   selectedLoanItem?.due_interest_amount
 );
 
+const isBookingPrincipalPayment =
+  payType === "Paying Booking Principal";
+
+const isNormalPrincipalPayment =
+  payType === "Paying Principle";
+
 const newPrincipalPaid =
-  payType === "Paying Principle"
+  isNormalPrincipalPayment || isBookingPrincipalPayment
     ? currentPrincipalPaid + paymentAmount
     : currentPrincipalPaid;
 
 const newPrincipalDue =
-  payType === "Paying Principle"
+  isNormalPrincipalPayment || isBookingPrincipalPayment
     ? currentPrincipalDue - paymentAmount
     : currentPrincipalDue;
 
@@ -287,10 +308,11 @@ const newInterestDue =
 
 const loanInterestRate = selectedLoanItem?.rate_of_interest;
 
-const additionalInterest =
-  loanInterestRate != null &&
-  Number.isFinite(loanInterestRate) &&
-  Number.isFinite(additionalPrincipal)
+const additionalInterest = isBookingItem(selectedLoanItem?.itemName)
+  ? 0
+  : loanInterestRate != null &&
+      Number.isFinite(loanInterestRate) &&
+      Number.isFinite(additionalPrincipal)
     ? Math.round(additionalPrincipal * loanInterestRate / 100)
     : 0;
 
@@ -308,6 +330,121 @@ const money = (value: number) =>
     asNumber(v).toLocaleString("en-IN", {
       maximumFractionDigits: 0, // no decimals
     });
+
+
+    const getBookingMetalRate = (metal: string): number => {
+  switch (metal) {
+    case "24 Gold":
+      return Number(localStorage.getItem("Gold24Price")) || 0;
+
+    case "22 Gold":
+      return Number(localStorage.getItem("Gold22Price")) || 0;
+
+    case "999 Silver":
+      return Number(localStorage.getItem("Silver999Price")) || 0;
+
+    case "995 Silver":
+      return Number(localStorage.getItem("Silver995Price")) || 0;
+
+    default:
+      return 0;
+  }
+};
+
+const bookingAmount =
+  (Number(bookingWeight) * Number(bookingRate)) / 10;
+
+const openBookingDialog = (item: selectedItems) => {
+  setSelectedItemId(item.loanId);
+
+ const currentRate = getBookingMetalRate(item.metal);
+
+if (currentRate <= 0) {
+  alert("Current metal rate is unavailable. Please check metal rates.");
+  return;
+}
+
+setBookingOriginalRate(currentRate.toString());
+setBookingRate(currentRate.toString());
+setBookingWeight("");
+setBookingPaymentMethod("");
+setBookingDescription("");
+setBookingDialogOpen(true);
+};
+
+const saveBookingDeposit = async () => {
+  if (!selectedItemId || bookingSaving) return;
+
+  const weight = Number(bookingWeight);
+  const rate = Number(bookingRate);
+  const amount = (weight * rate) / 10;
+
+  if (!Number.isFinite(weight) || weight <= 0) {
+    alert("Enter a valid weight.");
+    return;
+  }
+
+  if (!Number.isFinite(rate) || rate <= 0) {
+    alert("Enter a valid metal rate.");
+    return;
+  }
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert("Calculated amount is invalid.");
+    return;
+  }
+
+  if (!bookingPaymentMethod) {
+    alert("Select payment method.");
+    return;
+  }
+
+  setBookingSaving(true);
+
+  try {
+    await api.post(
+      `/admin/booking/${selectedItemId}/deposit`,
+      {
+        amount: Number(amount.toFixed(2)),
+        goldWeight: weight,
+        goldRate: rate,
+        paymentMethod: bookingPaymentMethod,
+        description: bookingDescription,
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    await fetchLoanCustomerDetails();
+
+    setBookingDialogOpen(false);
+    setBookingWeight("");
+    setBookingRate("");
+    setBookingPaymentMethod("");
+    setBookingDescription("");
+
+    alert("Booking deposit saved successfully.");
+
+  } catch (error: any) {
+    console.error("Booking deposit failed:", error);
+
+    alert(
+      error.response?.data?.message ||
+      "Failed to save Booking deposit."
+    );
+  } finally {
+    setBookingSaving(false);
+  }
+};
+
+    const formatBenefit = (value: number | null | undefined): string =>
+  `₹${Number(value ?? 0).toLocaleString("en-IN", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  })}`;
 
 
 const validateFullPrincipalPayment = (): boolean => {
@@ -371,6 +508,14 @@ const validateFullPrincipalPayment = (): boolean => {
 const submitLoanPayment = async () => {
   if (!selectedItemId || paymentSaving) return;
 
+  if (
+  payType === "Paying Booking Benefit" &&
+  (!selectedLoanItem || !isBookingItem(selectedLoanItem.itemName))
+) {
+  alert("Booking benefit payment is allowed only for Booking items.");
+  return;
+}
+
   // Final validation before API request
   if (!validateFullPrincipalPayment()) {
     return;
@@ -428,6 +573,77 @@ setConfirmPaymentOpen(false);
 
 if (!loanCustomer) return null;
 
+
+
+const hasBookingItems = items.some((item) =>
+  isBookingItem(item.itemName)
+);
+
+const hasNonBookingItems = items.some(
+  (item) => !isBookingItem(item.itemName)
+);
+
+const isBookingOnlyBill =
+  items.length > 0 && hasBookingItems && !hasNonBookingItems;
+
+const bookingAccruedBenefit = items.reduce(
+  (sum, item) =>
+    sum + (isBookingItem(item.itemName)
+      ? Number(item.bookingBenefitAccrued || 0)
+      : 0),
+  0
+);
+
+const bookingPaidBenefit = items.reduce(
+  (sum, item) =>
+    sum + (isBookingItem(item.itemName)
+      ? Number(item.bookingBenefitPaid || 0)
+      : 0),
+  0
+);
+
+
+const formatLoanAge = (loanDate: string | null | undefined): string => {
+  if (!loanDate) return "-";
+
+  const start = new Date(loanDate);
+  if (Number.isNaN(start.getTime())) return "-";
+
+  const now = new Date();
+
+  const startDay = Date.UTC(
+    start.getFullYear(),
+    start.getMonth(),
+    start.getDate()
+  );
+
+  const todayDay = Date.UTC(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate()
+  );
+
+  const elapsedDays = Math.max(
+    0,
+    Math.floor((todayDay - startDay) / 86400000)
+  );
+
+  const months = Math.floor(elapsedDays / 30);
+  const days = elapsedDays % 30;
+
+  if (months > 0 && days > 0) return `${months} months + ${days} days`;
+  if (months > 0) return `${months} months`;
+  return `${days} days`;
+};
+
+const openBenefitPayment = (item: selectedItems) => {
+  setSelectedItemId(item.loanId);
+  setPayAmount("");
+  setPayMethod("");
+  setPayDescription("");
+  setPayType("Paying Booking Benefit");
+  setPayDialogOpen(true);
+};
 
   return (
     <div>
@@ -508,6 +724,7 @@ if (!loanCustomer) return null;
                   {loanCustomer?.loanBillNumber}
                 </span>
               </p>
+
               <p className="flex justify-between">
                 <span className="text-gray-300 font-medium">Name:</span>
                 <span className="text-purple-300 font-semibold">
@@ -542,7 +759,44 @@ if (!loanCustomer) return null;
 
             {/* Right column */}
             <div className="space-y-4 pl-0 md:pl-4">
-              <p className="flex justify-between">
+
+              {isBookingOnlyBill ? (
+  <>
+    <p className="flex justify-between">
+      <span className="text-gray-300 font-medium">Booking Principal:</span>
+      <span className="text-green-400 font-semibold">
+        {formatMoney(
+          items.reduce((sum, item) => sum + Number(item.total_amount || 0), 0)
+        )}
+      </span>
+    </p>
+
+    <p className="flex justify-between">
+      <span className="text-gray-300 font-medium">Remaining Principal:</span>
+      <span className="text-sky-400 font-semibold">
+        {formatMoney(
+          items.reduce((sum, item) => sum + Number(item.due_amount || 0), 0)
+        )}
+      </span>
+    </p>
+
+    <p className="flex justify-between">
+      <span className="text-gray-300 font-medium">Accrued Benefit:</span>
+      <span className="text-orange-400 font-semibold">
+       {formatBenefit(bookingAccruedBenefit)}
+      </span>
+    </p>
+
+    <p className="flex justify-between">
+      <span className="text-gray-300 font-medium">Paid Benefit:</span>
+      <span className="text-purple-400 font-semibold">
+        {formatBenefit(bookingPaidBenefit)}
+      </span>
+    </p>
+  </>
+) : (
+  <>
+ <p className="flex justify-between">
                 <span className="text-gray-300 font-medium">Total Amount:</span>
                 <span className="text-green-400 font-semibold">
                   {loanCustomer?.totalAmount}
@@ -576,6 +830,11 @@ if (!loanCustomer) return null;
                   {loanCustomer?.dueInterestAmount}
                 </span>
               </p>
+                </>
+)}
+             
+
+
               <div className="flex gap-4 pt-2">
                 {/* START SIGN BUTTON */}
                 {startSignature ? (
@@ -636,23 +895,34 @@ if (!loanCustomer) return null;
                 overflowX: "auto", // allows horizontal scrolling on small screens
               }}
             >
-              <Table sx={{ minWidth: 800 /* ensure table doesn’t collapse */ }}>
-                <thead className="bg-gray-200">
-                  <tr>
-                    <th className="border px-3 py-2">Item ID</th>
-                    <th className="border px-3 py-2">Date</th>
-                    <th className="border px-3 py-2">Item</th>
-                    <th className="border px-3 py-2">Metal</th>
-                    <th className="border px-3 py-2">Weight</th>
-                    <th className="border px-3 py-2">Status</th>
-                    <th className="border px-3 py-2">Total</th>
-                    <th className="border px-3 py-2">Due</th>
-                    <th className="border px-3 py-2">I.Due</th>
-                    <th className="border px-3 py-2">Pay</th>
-                    <th className="border px-3 py-2">View</th>
-                    <th className="border px-3 py-2">Edit</th>
-                  </tr>
-                </thead>
+              <Table sx={{ minWidth: 1250 /* ensure table doesn’t collapse */ }}>
+    <thead className="bg-gray-200">
+  <tr>
+    <th className="border px-3 py-2">Item ID</th>
+    <th className="border px-3 py-2">Date</th>
+    <th className="border px-3 py-2">Item</th>
+    <th className="border px-3 py-2">Metal</th>
+    <th className="border px-3 py-2">Weight</th>
+    <th className="border px-3 py-2">Status</th>
+    <th className="border px-3 py-2">Total</th>
+    <th className="border px-3 py-2">Due</th>
+
+ {hasBookingItems && (
+  <>
+    <th className="border px-3 py-2">Benefit Accrued</th>
+    <th className="border px-3 py-2">Benefit Paid</th>
+  </>
+)}
+
+{hasNonBookingItems && (
+  <th className="border px-3 py-2">I.Due</th>
+)}
+
+    <th className="border px-3 py-2">Pay</th>
+    <th className="border px-3 py-2">View</th>
+    <th className="border px-3 py-2">Edit</th>
+  </tr>
+</thead>
 
                 <TableBody>
                   {items.map((item) => (
@@ -663,6 +933,8 @@ if (!loanCustomer) return null;
                       <TableCell className={`border px-3 py-2 `}>
                         {formatDate(item.loanDate)}
                       </TableCell>
+
+
                       <TableCell className={`border px-3 py-2 `}>
                         {item.itemName}
                       </TableCell>
@@ -707,42 +979,78 @@ if (!loanCustomer) return null;
                       >
                         {formatMoney(item.due_amount)}
                       </TableCell>
-                      <TableCell
-                        className={`border px-3 py-2 `}
-                        sx={{
-                          color: "#15803d",
-                        }}
-                      >
-                        {formatMoney(item.due_interest_amount)}
-                      </TableCell>
-                      <TableCell
-                        className="border px-3 py-2 text-center"
-                        sx={{ fontSize: "0.95rem" }}
-                      >
-                        <div className="flex justify-center items-center">
-                          {item.deliveryStatus !== "Canceled" ? (
-                            <IconButton
-                              size="medium"
-                              sx={{
-                                color: "#4CAF50", // solid green background
-                                "&:hover": { backgroundColor: "#E0E0E0" },
-                              }}
-                              onClick={() => {
-  setSelectedItemId(item.loanId);
-  setPayAmount("");
-  setPayMethod("");
-  setPayType("");
-  setPayDescription("");
-  setPayDialogOpen(true);
-}}
-                            >
-                              <CurrencyRupeeIcon fontSize="medium" />
-                            </IconButton>
-                          ) : (
-                            "-"
-                          )}
-                        </div>
-                      </TableCell>
+{hasBookingItems && (
+  <>
+    <TableCell className="border px-3 py-2">
+  {isBookingItem(item.itemName)
+    ? formatBenefit(item.bookingBenefitAccrued)
+    : "-"}
+</TableCell>
+
+<TableCell className="border px-3 py-2">
+  {isBookingItem(item.itemName)
+    ? formatBenefit(item.bookingBenefitPaid)
+    : "-"}
+</TableCell>
+  </>
+)}
+
+{hasNonBookingItems && (
+  <TableCell className="border px-3 py-2">
+    {isBookingItem(item.itemName)
+      ? "-"
+      : formatMoney(item.due_interest_amount)}
+  </TableCell>
+)}
+
+
+                 
+      <TableCell
+  className="border px-3 py-2 text-center"
+  sx={{ fontSize: "0.95rem" }}
+>
+  {item.deliveryStatus === "Canceled" ? (
+    "-"
+  ) : isBookingItem(item.itemName) ? (
+    <div className="flex flex-col justify-center items-center gap-2 min-w-[120px]">
+      <Button
+        size="small"
+        variant="contained"
+        color="primary"
+        onClick={() => openBookingDialog(item)}
+      >
+        Add Booking
+      </Button>
+
+      <Button
+        size="small"
+        variant="contained"
+        color="success"
+        onClick={() => openBenefitPayment(item)}
+      >
+        Pay Benefit
+      </Button>
+    </div>
+  ) : (
+    <IconButton
+      size="medium"
+      sx={{
+        color: "#4CAF50",
+        "&:hover": { backgroundColor: "#E0E0E0" },
+      }}
+      onClick={() => {
+        setSelectedItemId(item.loanId);
+        setPayAmount("");
+        setPayMethod("");
+        setPayType("");
+        setPayDescription("");
+        setPayDialogOpen(true);
+      }}
+    >
+      <CurrencyRupeeIcon fontSize="medium" />
+    </IconButton>
+  )}
+</TableCell>
 
                       <TableCell className={`border px-3 py-2 `}>
                         <IconButton
@@ -791,35 +1099,33 @@ if (!loanCustomer) return null;
             flexDirection="column"
             gap={3} // ✅ space between inputs
           >
-            <TextField
-              select
-              label="Payment Type"
-              value={payType}
-              onChange={(e) => setPayType(e.target.value)}
-              fullWidth
-              variant="outlined"
-              InputLabelProps={{
-                style: { color: "#333" },
-                shrink: true, // ✅ ensures label is always visible
-              }}
-              InputProps={{
-                style: { fontWeight: 500 },
-              }}
-              sx={{
-                minWidth: "200px",
-                "& .MuiOutlinedInput-notchedOutline": {
-                  borderWidth: "2px",
-                  borderColor: "gray",
-                },
-              }}
-            >
-              <MenuItem value="">
-                <em>Select Payment Type</em>
-              </MenuItem>
-              <MenuItem value="Paying Principle">Paying Principle</MenuItem>
-              <MenuItem value="Adding Principle">Adding Principle</MenuItem>
-              <MenuItem value="Paying Interest">Paying Interest</MenuItem>
-            </TextField>
+          {isBookingItem(selectedLoanItem?.itemName) ? (
+  <TextField
+    label="Payment Type"
+    value="Paying Booking Benefit"
+    fullWidth
+    variant="outlined"
+    InputProps={{ readOnly: true }}
+  />
+) : (
+  <TextField
+    select
+    label="Payment Type"
+    value={payType}
+    onChange={(e) => setPayType(e.target.value)}
+    fullWidth
+    variant="outlined"
+    InputLabelProps={{ shrink: true }}
+  >
+    <MenuItem value="">
+      <em>Select Payment Type</em>
+    </MenuItem>
+    <MenuItem value="Paying Principle">Paying Principle</MenuItem>
+    <MenuItem value="Adding Principle">Adding Principal</MenuItem>
+    <MenuItem value="Paying Interest">Paying Interest</MenuItem>
+  </TextField>
+)}
+         
             <TextField
               select
               label="Payment Method"
@@ -905,21 +1211,46 @@ if (!validateFullPrincipalPayment()) {
   return;
 }
 
-    if (payType === "Adding Principle") {
-      if (
-        !selectedLoanItem ||
-        loanInterestRate == null ||
-        !Number.isFinite(loanInterestRate) ||
-        loanInterestRate < 0
-      ) {
-        alert("Loan interest rate is unavailable");
-        return;
-      }
+if (
+  payType === "Paying Booking Benefit" &&
+  selectedLoanItem &&
+  amount > asNumber(selectedLoanItem.bookingBenefitAccrued)
+) {
+  alert("Payment cannot exceed the accrued Booking benefit.");
+  return;
+}
 
-      setPayDialogOpen(false);
-      setConfirmAddingOpen(true);
+if (
+  payType === "Paying Booking Principal" &&
+  selectedLoanItem &&
+  amount > asNumber(selectedLoanItem.due_amount)
+) {
+  alert("Payment cannot exceed the remaining Booking principal.");
+  return;
+}
+
+  if (payType === "Adding Principle") {
+  if (!selectedLoanItem) {
+    alert("Loan item details not found");
+    return;
+  }
+
+  // Booking top-ups do not calculate normal loan interest.
+  if (!isBookingItem(selectedLoanItem.itemName)) {
+    if (
+      loanInterestRate == null ||
+      !Number.isFinite(loanInterestRate) ||
+      loanInterestRate < 0
+    ) {
+      alert("Loan interest rate is unavailable");
       return;
     }
+  }
+
+  setPayDialogOpen(false);
+  setConfirmAddingOpen(true);
+  return;
+}
 
     setPayDialogOpen(false);
 setConfirmPaymentOpen(true);
@@ -1012,9 +1343,11 @@ setConfirmPaymentOpen(true);
   fullWidth
   maxWidth="sm"
 >
-  <DialogTitle>
-    Confirm Additional Principal & Interest
-  </DialogTitle>
+<DialogTitle>
+  {isBookingItem(selectedLoanItem?.itemName)
+    ? "Confirm Additional Booking Principal"
+    : "Confirm Additional Principal & Interest"}
+</DialogTitle>
 
   <DialogContent dividers>
     {selectedLoanItem && (
@@ -1031,17 +1364,18 @@ setConfirmPaymentOpen(true);
           {money(selectedLoanItem.due_amount ?? 0)}
         </p>
 
-        <p>
-          Interest Rate: {loanInterestRate}%
-        </p>
+        {!isBookingItem(selectedLoanItem.itemName) && (
+  <>
+    <p>Interest Rate: {loanInterestRate}%</p>
+    <p>Additional Interest: {money(additionalInterest)}</p>
+  </>
+)}
 
         <p>
           Additional Principal: {money(additionalPrincipal)}
         </p>
 
-        <p>
-          Additional Interest: {money(additionalInterest)}
-        </p>
+      
 
         <hr />
 
@@ -1060,13 +1394,15 @@ setConfirmPaymentOpen(true);
           )}
         </strong>
 
-        <strong>
-          New Interest Due:{" "}
-          {money(
-            asNumber(selectedLoanItem.due_interest_amount) +
-              additionalInterest
-          )}
-        </strong>
+       {!isBookingItem(selectedLoanItem.itemName) && (
+  <strong>
+    New Interest Due:{" "}
+    {money(
+      asNumber(selectedLoanItem.due_interest_amount) +
+        additionalInterest
+    )}
+  </strong>
+)}
       </Box>
     )}
   </DialogContent>
@@ -1103,10 +1439,15 @@ setConfirmPaymentOpen(true);
   maxWidth="sm"
 >
   <DialogTitle>
-    Confirm {payType === "Paying Principle"
+  Confirm{" "}
+  {payType === "Paying Booking Principal"
+  ? "Booking Principal Payment"
+  : payType === "Paying Booking Benefit"
+    ? "Booking Benefit Payment"
+    : payType === "Paying Principle"
       ? "Principal Payment"
       : "Interest Payment"}
-  </DialogTitle>
+</DialogTitle>
 
   <DialogContent dividers>
     {selectedLoanItem && (
@@ -1128,37 +1469,88 @@ setConfirmPaymentOpen(true);
           <strong>Payment Amount:</strong> {money(paymentAmount)}
         </p>
 
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr 1fr",
-            gap: 1,
-            p: 2,
-            borderRadius: 2,
-            bgcolor: "#f8fafc",
-            color: "#0f172a",
-          }}
-        >
-          <strong>Balance</strong>
-          <strong>Before</strong>
-          <strong>After</strong>
+       {isBookingItem(selectedLoanItem.itemName) ? (
+  <Box
+    sx={{
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr 1fr",
+      gap: 1,
+      p: 2,
+      borderRadius: 2,
+      bgcolor: "#f8fafc",
+      color: "#0f172a",
+    }}
+  >
+    <strong>Balance</strong>
+    <strong>Before</strong>
+    <strong>After</strong>
 
-          <span>Principal Paid</span>
-          <span>{money(currentPrincipalPaid)}</span>
-          <strong>{money(newPrincipalPaid)}</strong>
+    <span>Remaining Principal</span>
+    <span>{money(asNumber(selectedLoanItem.due_amount))}</span>
+  <strong>
+  {money(
+    payType === "Adding Principle"
+      ? currentPrincipalDue + paymentAmount
+      : payType === "Paying Booking Principal"
+        ? currentPrincipalDue - paymentAmount
+        : currentPrincipalDue
+  )}
+</strong>
 
-          <span>Principal Due</span>
-          <span>{money(currentPrincipalDue)}</span>
-          <strong>{money(newPrincipalDue)}</strong>
+    <span>Accrued Benefit</span>
+    <span>{formatBenefit(selectedLoanItem.bookingBenefitAccrued)}</span>
+    <strong>
+     {formatBenefit(
+  payType === "Paying Booking Benefit"
+    ? asNumber(selectedLoanItem.bookingBenefitAccrued) - paymentAmount
+    : asNumber(selectedLoanItem.bookingBenefitAccrued)
+)}
+    </strong>
 
-          <span>Interest Paid</span>
-          <span>{money(currentInterestPaid)}</span>
-          <strong>{money(newInterestPaid)}</strong>
+    <span>Paid Benefit</span>
+    <span>{formatBenefit(selectedLoanItem.bookingBenefitPaid)}</span>
+    <strong>
+      {formatBenefit(
+  payType === "Paying Booking Benefit"
+    ? asNumber(selectedLoanItem.bookingBenefitPaid) + paymentAmount
+    : asNumber(selectedLoanItem.bookingBenefitPaid)
+)}
+    </strong>
+  </Box>
+) : (
+  // Keep your existing normal-loan balance grid here unchanged.
+  <Box
+    sx={{
+      display: "grid",
+      gridTemplateColumns: "1fr 1fr 1fr",
+      gap: 1,
+      p: 2,
+      borderRadius: 2,
+      bgcolor: "#f8fafc",
+      color: "#0f172a",
+    }}
+  >
+    <strong>Balance</strong>
+    <strong>Before</strong>
+    <strong>After</strong>
 
-          <span>Interest Due</span>
-          <span>{money(currentInterestDue)}</span>
-          <strong>{money(newInterestDue)}</strong>
-        </Box>
+    <span>Principal Paid</span>
+    <span>{money(currentPrincipalPaid)}</span>
+    <strong>{money(newPrincipalPaid)}</strong>
+
+    <span>Principal Due</span>
+    <span>{money(currentPrincipalDue)}</span>
+    <strong>{money(newPrincipalDue)}</strong>
+
+    <span>Interest Paid</span>
+    <span>{money(currentInterestPaid)}</span>
+    <strong>{money(newInterestPaid)}</strong>
+
+    <span>Interest Due</span>
+    <span>{money(currentInterestDue)}</span>
+    <strong>{money(newInterestDue)}</strong>
+  </Box>
+)}
 
         <p style={{ fontSize: "13px", color: "#64748b" }}>
           Please verify the payment and updated balances
@@ -1191,6 +1583,112 @@ setConfirmPaymentOpen(true);
     </Button>
   </DialogActions>
 </Dialog>
+
+
+<Dialog
+  open={bookingDialogOpen}
+  onClose={() => {
+    if (!bookingSaving) setBookingDialogOpen(false);
+  }}
+  fullWidth
+  maxWidth="sm"
+>
+  <DialogTitle>Add Booking Deposit</DialogTitle>
+
+  <DialogContent dividers>
+    {selectedLoanItem && (
+      <Box display="flex" flexDirection="column" gap={2}>
+
+        <strong>Metal: {selectedLoanItem.metal}</strong>
+
+        <TextField
+  label="Metal Rate (per 10 grams)"
+  type="number"
+  fullWidth
+  value={bookingRate}
+  onChange={(e) => {
+    setBookingRate(e.target.value);
+    setBookingOriginalRate(e.target.value);
+  }}
+/>
+
+       <Box display="flex" gap={1} flexWrap="wrap">
+  {[500, 700, 1000].map((extra) => (
+    <Button
+      key={extra}
+      size="small"
+      variant="outlined"
+      onClick={() => {
+        const baseRate = Number(bookingOriginalRate);
+        setBookingRate((baseRate + extra).toString());
+      }}
+    >
+      +{extra}
+    </Button>
+  ))}
+</Box>
+
+        <TextField
+          label="Weight (grams)"
+          type="number"
+          fullWidth
+          value={bookingWeight}
+          onChange={(e) => setBookingWeight(e.target.value)}
+          inputProps={{ step: "any", min: "0" }}
+        />
+
+        <TextField
+          label="Calculated Booking Amount"
+          fullWidth
+          value={`₹${bookingAmount.toLocaleString("en-IN", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+          })}`}
+          InputProps={{ readOnly: true }}
+        />
+
+        <TextField
+          select
+          label="Payment Method"
+          fullWidth
+          value={bookingPaymentMethod}
+          onChange={(e) => setBookingPaymentMethod(e.target.value)}
+        >
+          <MenuItem value="Cash">Cash</MenuItem>
+          <MenuItem value="Phone Pay">Phone Pay</MenuItem>
+        </TextField>
+
+        <TextField
+          label="Description"
+          fullWidth
+          multiline
+          minRows={2}
+          value={bookingDescription}
+          onChange={(e) => setBookingDescription(e.target.value)}
+        />
+
+      </Box>
+    )}
+  </DialogContent>
+
+  <DialogActions>
+    <Button
+      disabled={bookingSaving}
+      onClick={() => setBookingDialogOpen(false)}
+    >
+      Cancel
+    </Button>
+
+    <Button
+      variant="contained"
+      disabled={bookingSaving}
+      onClick={() => void saveBookingDeposit()}
+    >
+      {bookingSaving ? "Saving..." : "Save Booking"}
+    </Button>
+  </DialogActions>
+</Dialog>
+
 
     </div>
   );

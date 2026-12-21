@@ -217,6 +217,8 @@ We hope to serve you again soon!
   console.error("STATUS:", error.response?.status);
   console.error("BACKEND ERROR:", error.response?.data);
 
+  
+
   const message =
     error.response?.data?.message ||
     error.response?.data?.error ||
@@ -232,6 +234,16 @@ We hope to serve you again soon!
   }, [selectedItems, token]);
 
   if (!loanData) return <div>BACKEND ERROR: ...</div>;
+
+
+  const isOnlyBookingBill =
+  loanData.selectedItems.length > 0 &&
+  loanData.selectedItems.every(
+    (item) => item.itemName?.trim().toLowerCase() === "booking"
+  );
+
+const isBookingItem = (item: LoanItem) =>
+  item.itemName?.trim().toLowerCase() === "booking";
 
   return (
    <div className="bg-white px-2 py-4 pb-24 text-black md:p-6">
@@ -506,9 +518,9 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   G.Wt
                 </th>
-                <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
+               {!isOnlyBookingBill && <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   N.Wt
-                </th>
+                </th> }
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   Total
                 </th>
@@ -518,70 +530,93 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   Due
                 </th>
+                {!isOnlyBookingBill && (
+                 <>
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   I.P
                 </th>
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   I.D
                 </th>
+                 </>
+    )}
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   Status
                 </th>
               </tr>
             </thead>
-            <tbody>
-              {loanData.selectedItems.map((item: LoanItem, index: number) => (
-                <tr
-                  key={index}
-                  className="border "
-                  style={{
-                    backgroundColor: "#e7d8e2",
+           
+<tbody>
+  {loanData.selectedItems.map((item: LoanItem, index: number) => {
+    const booking = isBookingItem(item);
 
-                    color: "#fff",
-                  }}
-                >
-                  {" "}
-                  <td className="border px-2 py-1 text-[#361d1d] font-bold text-center align-middle text-[14px]">
-                    {item.itemName}
-                  </td>
-                  <td className="border px-2 py-1 text-[#af0058] font-bold text-center align-middle text-[13px]">
-                    {item.metal === "22 Gold"
-                      ? "22k"
-                      : item.metal === "24 Gold"
-                        ? "24k"
-                        : item.metal === "995 Silver"
-                          ? "Silver"
-                          : item.metal === "999 Silver"
-                            ? "999 K"
-                            : item.metal}
-                  </td>
-                  <td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
-                    {item.gross_weight}
-                  </td>
-                  <td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
-                    {item.net_weight}
-                  </td>
-                  <td className="border px-2 py-1 text-[#073d6a] font-bold text-center align-middle text-[13px]">
-                    {item.total_amount}
-                  </td>
-                  <td className="border px-2 py-1 text-[#4f0668] font-bold text-center align-middle text-[13px]">
-                    {item.paid_amount}
-                  </td>
-                  <td className="border px-2 py-1 text-[#603606] font-bold text-center align-middle text-[13px]">
-                    {item.due_amount}
-                  </td>
-                  <td className="border px-2 py-1 text-[#062a55] font-bold text-center align-middle text-[13px]">
-                    {item.paid_interest_amount}
-                  </td>
-                  <td className="border px-2 py-1 text-[#082f5f] font-bold text-center align-middle text-[13px]">
-                    {item.due_interest_amount}
-                  </td>
-                  <td className="border px-2 py-1 text-[#082f5f] font-bold text-center align-middle text-[13px]">
-                    {item.deliveryStatus}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+    return (
+      <tr
+        key={index}
+        className="border"
+        style={{
+          backgroundColor: "#e7d8e2",
+          color: "#fff",
+        }}
+      >
+        <td className="border px-2 py-1 text-[#361d1d] font-bold text-center align-middle text-[14px]">
+          {item.itemName}
+        </td>
+
+        <td className="border px-2 py-1 text-[#af0058] font-bold text-center align-middle text-[13px]">
+          {item.metal === "22 Gold"
+            ? "22k"
+            : item.metal === "24 Gold"
+              ? "24k"
+              : item.metal === "995 Silver"
+                ? "Silver"
+                : item.metal === "999 Silver"
+                  ? "999 K"
+                  : item.metal}
+        </td>
+
+        <td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
+          {item.gross_weight}
+        </td>
+
+        {!isOnlyBookingBill && (
+          <td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
+            {booking ? "-" : item.net_weight}
+          </td>
+        )}
+
+        <td className="border px-2 py-1 text-[#073d6a] font-bold text-center align-middle text-[13px]">
+          {item.total_amount}
+        </td>
+
+        <td className="border px-2 py-1 text-[#4f0668] font-bold text-center align-middle text-[13px]">
+          {item.paid_amount}
+        </td>
+
+        <td className="border px-2 py-1 text-[#603606] font-bold text-center align-middle text-[13px]">
+          {item.due_amount}
+        </td>
+
+        {!isOnlyBookingBill && (
+          <>
+            <td className="border px-2 py-1 text-[#062a55] font-bold text-center align-middle text-[13px]">
+              {booking ? "-" : item.paid_interest_amount}
+            </td>
+
+            <td className="border px-2 py-1 text-[#082f5f] font-bold text-center align-middle text-[13px]">
+              {booking ? "-" : item.due_interest_amount}
+            </td>
+          </>
+        )}
+
+        <td className="border px-2 py-1 text-[#082f5f] font-bold text-center align-middle text-[13px]">
+          {item.deliveryStatus}
+        </td>
+      </tr>
+    );
+  })}
+</tbody>
+
           </table>
         </div>
         <div className="flex justify-end mt-10">
@@ -604,7 +639,8 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                     ₹{loanData.totalAmount}
                   </td>
                 </tr>
-
+{!isOnlyBookingBill && (
+      <>
                 <tr>
                   <td className="px-3 py-2 text-black  font-bold text-[15px]">
                     Interest Paid:
@@ -621,6 +657,8 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                     ₹{loanData.dueInterestAmount}
                   </td>
                 </tr>
+                 </>
+    )}
                 <tr>
                   <td className="px-3 py-2 text-black font-bold text-[15px]">
                     Total Paid :

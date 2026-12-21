@@ -1,6 +1,16 @@
+
+
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import api from "@/services/api";
+
+interface BookingDepositResponse {
+  amount?: number | string | null;
+  goldWeight?: number | string | null;
+  goldRate?: number | string | null;
+  paymentMethod?: string | null;
+  description?: string | null;
+}
 
 const LoanItemDetails: React.FC = () => {
  interface LoanTotalAmtHistory {
@@ -11,6 +21,11 @@ const LoanItemDetails: React.FC = () => {
   paymentDate: string;
   loanId: number;
   description: string;
+   bookingDepositId?: number | null;
+
+    // Booking Deposit details
+  goldWeight?: number | null;
+  goldRate?: number | null;
 }
 
   // Main order interface
@@ -41,6 +56,10 @@ const LoanItemDetails: React.FC = () => {
     loanTotalAmtHistories: LoanTotalAmtHistory[];
 
     version: number;
+
+    bookingBenefitAccrued?: number;
+bookingBenefitPaid?: number;
+bookingLastAccrualDate?: string;
   }
 
   const location = useLocation();
@@ -61,8 +80,58 @@ const [editAmount, setEditAmount] = useState("");
 
 const [saving, setSaving] = useState(false);
 
+const [editingBookingTx, setEditingBookingTx] =
+  useState<LoanTotalAmtHistory | null>(null);
+
+const [bookingDepositForm, setBookingDepositForm] = useState({
+  amount: "",
+  goldWeight: "",
+  goldRate: "",
+  paymentMethod: "Cash",
+  description: "",
+});
+
   // Assuming you already have an Order interface
   // interface Order { ... }
+
+
+const fetchItemDetails = async () => {
+  try {
+    if (!numericItemId) return;
+
+    const token = localStorage.getItem("token");
+
+    const response = await api.get<LoanItem>(
+      `/admin/getLoanItemByLoanId/${numericItemId}`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    console.log(
+  "FULL LOAN ITEM API RESPONSE:",
+  response.data
+);
+
+console.log(
+  "BOOKING TRANSACTION HISTORY:",
+  response.data.loanTotalAmtHistories
+);
+
+    setItem(response.data);
+
+  } catch (err) {
+    console.error("Error fetching loan item:", err);
+  } finally {
+    setLoading(false);
+  }
+};
+
+useEffect(() => {
+  void fetchItemDetails();
+}, [numericItemId]);
 
 
 
@@ -141,34 +210,6 @@ const handleDeleteTransaction = async (
 };
 
 
-const fetchItemDetails = async () => {
-  try {
-    if (!numericItemId) return;
-
-    const token = localStorage.getItem("token");
-
-    const response = await api.get<LoanItem>(
-      `/admin/getLoanItemByLoanId/${numericItemId}`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-
-    setItem(response.data);
-
-  } catch (err) {
-    console.error("Error fetching loan item:", err);
-  } finally {
-    setLoading(false);
-  }
-};
-
-useEffect(() => {
-  void fetchItemDetails();
-}, [numericItemId]);
-
 
 
 const formatLoanAge = (
@@ -216,6 +257,148 @@ const formatLoanAge = (
 
 
 
+const openEditBookingDeposit = async (
+  tx: LoanTotalAmtHistory
+) => {
+  if (!tx.bookingDepositId) {
+    alert(
+      "This Booking Deposit has no linked deposit record. Editing is not available."
+    );
+    return;
+  }
+
+  try {
+    setSaving(true);
+
+    // Requires a backend GET endpoint returning the BookingDeposit record.
+   const response = await api.get<BookingDepositResponse>(
+  `/admin/booking-deposit/${tx.bookingDepositId}`
+);
+
+const deposit = response.data;
+
+    setEditingBookingTx(tx);
+
+    setBookingDepositForm({
+      amount: String(deposit.amount ?? tx.amount),
+      goldWeight: String(deposit.goldWeight ?? ""),
+      goldRate: String(deposit.goldRate ?? ""),
+      paymentMethod: deposit.paymentMethod ?? tx.paymentMethod ?? "Cash",
+      description: deposit.description ?? tx.description ?? "",
+    });
+  } catch (error: any) {
+    console.error("Unable to load Booking Deposit:", error);
+
+    alert(
+      error.response?.data?.message ||
+      "Unable to load Booking Deposit details."
+    );
+  } finally {
+    setSaving(false);
+  }
+};
+
+const handleUpdateBookingDeposit = async () => {
+  if (!editingBookingTx || !item || saving) return;
+
+  const amount = Number(bookingDepositForm.amount);
+  const goldWeight = Number(bookingDepositForm.goldWeight);
+  const goldRate = Number(bookingDepositForm.goldRate);
+
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    !Number.isFinite(goldWeight) ||
+    goldWeight <= 0 ||
+    !Number.isFinite(goldRate) ||
+    goldRate <= 0
+  ) {
+    alert("Enter valid amount, weight and rate.");
+    return;
+  }
+
+  if (!bookingDepositForm.paymentMethod) {
+    alert("Select payment method.");
+    return;
+  }
+
+  setSaving(true);
+
+  try {
+    await api.put(
+      `/admin/booking-deposit/${editingBookingTx.amountHistoryId}`,
+      {
+        deposit: {
+          amount: Number(amount.toFixed(2)),
+          goldWeight,
+          goldRate,
+          paymentMethod: bookingDepositForm.paymentMethod,
+          description: bookingDepositForm.description,
+        },
+        loanVersion: item.version,
+      }
+    );
+
+    alert("Booking Deposit updated successfully.");
+
+    setEditingBookingTx(null);
+
+    await fetchItemDetails();
+  } catch (error: any) {
+    console.error("Booking Deposit update failed:", error);
+
+    alert(
+      error.response?.data?.message ||
+      "Unable to update Booking Deposit."
+    );
+  } finally {
+    setSaving(false);
+  }
+};
+
+const handleDeleteBookingDeposit = async (
+  tx: LoanTotalAmtHistory
+) => {
+  if (!item || saving) return;
+
+  if (!tx.bookingDepositId) {
+    alert("This deposit has no linked deposit record.");
+    return;
+  }
+
+  const confirmed = window.confirm(
+    `Delete Booking Deposit of ₹${tx.amount}?`
+  );
+
+  if (!confirmed) return;
+
+  setSaving(true);
+
+  try {
+    await api.delete(
+      `/admin/booking-deposit/${tx.amountHistoryId}`,
+      {
+        params: {
+          loanVersion: item.version,
+        },
+      }
+    );
+
+    alert("Booking Deposit deleted successfully.");
+
+    await fetchItemDetails();
+  } catch (error: any) {
+    console.error("Booking Deposit deletion failed:", error);
+
+    alert(
+      error.response?.data?.message ||
+      "Unable to delete Booking Deposit."
+    );
+  } finally {
+    setSaving(false);
+  }
+};
+
 
 
   if (loading) return <div className="p-6 text-center">Loading...</div>;
@@ -232,6 +415,16 @@ const formatLoanAge = (
       <span className="text-gray-800">{String(value)}</span>
     </div>
   );
+
+const isBooking =
+  String(item?.itemName || "")
+    .split(",")
+    .some((name) => name.trim().toLowerCase() === "booking");
+
+// Booking benefit calculations
+const earnedBenefit = Number(item.bookingBenefitAccrued ?? 0);
+const paidBenefit = Number(item.bookingBenefitPaid ?? 0);
+const dueBenefit = Math.max(0, earnedBenefit - paidBenefit);    
 
   return (
   <div className="min-h-screen bg-[#f5f5f5] p-3 pb-24 md:flex md:items-center md:justify-center md:p-8 dark:bg-[#1a1b1f]">
@@ -269,7 +462,54 @@ const formatLoanAge = (
         Loan Item Details (#{item.loanId})
       </h1>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-8 md:mb-10">
+
+{isBooking ? (
+  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-8 md:mb-10">
+
+    <div className="rounded-2xl bg-white/10 p-4">
+      {[
+        ["Booking Date", new Date(item.loanDate).toLocaleDateString("en-GB")],
+        ["Loan Age", formatLoanAge(item.loanDate)],
+        ["Item Name", item.itemName],
+        ["Metal", item.metal],
+        ["Gross Weight", item.gross_weight],
+        ["Net Weight", item.net_weight],
+        ["Booking Rate", item.rate_of_interest],
+        ["Booking Principal", item.total_amount],
+      ].map(([label, value]) => (
+        <div key={label} className="mb-3 flex justify-between border-b border-white/10 pb-2">
+          <span className="font-semibold text-purple-300">{label}:</span>
+          <span
+  className={`font-bold ${
+    label === "Loan Age" ? "text-orange-400" : "text-emerald-300"
+  }`}
+>
+  {value ?? "—"}
+</span>
+        </div>
+      ))}
+    </div>
+
+    <div className="rounded-2xl bg-white/10 p-4">
+      {[
+  ["Remaining Principal", item.due_amount],
+  ["Earned Benefit", earnedBenefit.toFixed(2)],
+  ["Paid Benefit", paidBenefit.toFixed(2)],
+  ["Due Benefit", dueBenefit.toFixed(2)],
+  ["Last Benefit Update", item.bookingLastAccrualDate],
+  ["Item Status", item.itemStatus || "Not Packed"],
+  ["Delivery Status", item.deliveryStatus],
+].map(([label, value]) => (
+        <div key={label} className="mb-3 flex justify-between border-b border-white/10 pb-2">
+          <span className="font-semibold text-pink-300">{label}:</span>
+          <span className="font-bold text-yellow-300">{value ?? "—"}</span>
+        </div>
+      ))}
+    </div>
+
+  </div>
+) : (
+   <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-8 md:mb-10">
         <div className="rounded-2xl bg-white/10 p-4 md:border-r md:border-purple-300/40 md:bg-transparent md:pr-6">
           {[
   ["Loan Date", new Date(item.loanDate).toLocaleDateString("en-GB")],
@@ -321,6 +561,10 @@ const formatLoanAge = (
           ))}
         </div>
       </div>
+)}
+
+
+     
 
       {item.loanTotalAmtHistories?.length > 0 && (
         <div className="mt-6">
@@ -329,7 +573,14 @@ const formatLoanAge = (
           </h2>
 
           <div className="space-y-3 md:hidden">
-            {item.loanTotalAmtHistories.map((tx) => (
+           {item.loanTotalAmtHistories.map((tx) => {
+  console.log("BOOKING TRANSACTION DEBUG:", {
+    paymentType: tx.paymentType,
+    amountHistoryId: tx.amountHistoryId,
+    bookingDepositId: tx.bookingDepositId,
+  });
+
+  return (
               <div
                 key={tx.amountHistoryId}
                 className="rounded-2xl bg-white/10 p-4"
@@ -346,6 +597,18 @@ const formatLoanAge = (
   Payment Type: {tx.paymentType}
 </div>
 
+{tx.paymentType === "Booking Deposit" && (
+  <>
+    <div className="mt-1 text-sm text-emerald-300">
+      Gold Weight: {tx.goldWeight ?? "—"} grams
+    </div>
+
+    <div className="mt-1 text-sm text-orange-300">
+      Gold Rate: ₹{tx.goldRate ?? "—"} / 10 grams
+    </div>
+  </>
+)}
+
 <div className="mt-1 text-sm text-blue-300">
   Description: {tx.description || "—"}
 </div>
@@ -355,30 +618,55 @@ const formatLoanAge = (
 </div>
 
 <div className="mt-4 flex gap-3">
-  <button
-    type="button"
-    disabled={saving}
-    onClick={() => {
-      setEditingTx(tx);
-      setEditAmount(String(tx.amount));
-    }}
-    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-  >
-    ✏️ Edit
-  </button>
+  {tx.paymentType === "Booking Deposit" ? (
+    <>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void openEditBookingDeposit(tx)}
+        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        ✏️ Edit Deposit
+      </button>
 
-  <button
-    type="button"
-    disabled={saving}
-    onClick={() => handleDeleteTransaction(tx)}
-    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-  >
-    🗑 Delete
-  </button>
+      <button
+        type="button"
+       disabled={saving}
+        onClick={() => void handleDeleteBookingDeposit(tx)}
+        className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        🗑 Delete Deposit
+      </button>
+    </>
+  ) : (
+    <>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => {
+          setEditingTx(tx);
+          setEditAmount(String(tx.amount));
+        }}
+        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        ✏️ Edit
+      </button>
+
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => handleDeleteTransaction(tx)}
+        className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        🗑 Delete
+      </button>
+    </>
+  )}
 </div>
 
-              </div>
-            ))}
+             </div>
+);
+})}
           </div>
           
 
@@ -405,11 +693,30 @@ const formatLoanAge = (
     </div>
 
     <div>
-      <span className="font-semibold text-yellow-300">
-        Type:
+  <span className="font-semibold text-yellow-300">
+    Type:
+  </span>{" "}
+  {tx.paymentType}
+</div>
+
+{/* Show metal weight and rate only for Booking Deposit */}
+{tx.paymentType === "Booking Deposit" && (
+  <>
+    <div>
+      <span className="font-semibold text-emerald-300">
+        Gold Weight:
       </span>{" "}
-      {tx.paymentType}
+      {tx.goldWeight ?? "—"} grams
     </div>
+
+    <div>
+      <span className="font-semibold text-orange-300">
+        Gold Rate:
+      </span>{" "}
+      ₹{tx.goldRate ?? "—"} / 10 grams
+    </div>
+  </>
+)}
     <div>
       <span className="font-semibold text-blue-300">
         Description:
@@ -425,26 +732,50 @@ const formatLoanAge = (
     </div>
     
 <div className="col-span-2 mt-3 flex gap-3">
-  <button
-    type="button"
-    disabled={saving}
-    onClick={() => {
-      setEditingTx(tx);
-      setEditAmount(String(tx.amount));
-    }}
-    className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-  >
-    ✏️ Edit
-  </button>
+  {tx.paymentType === "Booking Deposit" ? (
+    <>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void openEditBookingDeposit(tx)}
+        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        ✏️ Edit Deposit
+      </button>
 
-  <button
-    type="button"
-    disabled={saving}
-    onClick={() => handleDeleteTransaction(tx)}
-    className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-  >
-    🗑 Delete
-  </button>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => void handleDeleteBookingDeposit(tx)}
+        className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        🗑 Delete Deposit
+      </button>
+    </>
+  ) : (
+    <>
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => {
+          setEditingTx(tx);
+          setEditAmount(String(tx.amount));
+        }}
+        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        ✏️ Edit
+      </button>
+
+      <button
+        type="button"
+        disabled={saving}
+        onClick={() => handleDeleteTransaction(tx)}
+        className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+      >
+        🗑 Delete
+      </button>
+    </>
+  )}
 </div>
 
 
@@ -472,6 +803,7 @@ const formatLoanAge = (
             <p className="mb-2 text-sm">
               Payment Type: {editingTx.paymentType}
             </p>
+            
 
             <p className="mb-4 text-sm">
               Previous Amount: ₹{editingTx.amount}
@@ -512,6 +844,131 @@ const formatLoanAge = (
           </div>
         </div>
       )}
+
+      {/* EDIT BOOKING DEPOSIT POPUP */}
+{editingBookingTx && (
+  <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <div className="w-full max-w-md rounded-2xl bg-white p-6 text-gray-900 shadow-2xl">
+
+      <h2 className="mb-4 text-xl font-bold">
+        Edit Booking Deposit
+      </h2>
+
+      <p className="mb-4 text-sm">
+        Transaction ID: {editingBookingTx.amountHistoryId}
+      </p>
+
+      <label className="mb-1 block font-semibold">
+        Gold Weight (grams)
+      </label>
+
+      <input
+        type="number"
+        min="0"
+        step="any"
+        value={bookingDepositForm.goldWeight}
+        onChange={(e) =>
+          setBookingDepositForm((prev) => ({
+            ...prev,
+            goldWeight: e.target.value,
+          }))
+        }
+        className="mb-3 w-full rounded-lg border border-gray-300 p-3"
+      />
+
+      <label className="mb-1 block font-semibold">
+        Gold Rate (per 10 grams)
+      </label>
+
+      <input
+        type="number"
+        min="0"
+        step="any"
+        value={bookingDepositForm.goldRate}
+        onChange={(e) =>
+          setBookingDepositForm((prev) => ({
+            ...prev,
+            goldRate: e.target.value,
+          }))
+        }
+        className="mb-3 w-full rounded-lg border border-gray-300 p-3"
+      />
+
+      <label className="mb-1 block font-semibold">
+        Deposit Amount
+      </label>
+
+      <input
+        type="number"
+        min="0"
+        step="0.01"
+        value={bookingDepositForm.amount}
+        onChange={(e) =>
+          setBookingDepositForm((prev) => ({
+            ...prev,
+            amount: e.target.value,
+          }))
+        }
+        className="mb-3 w-full rounded-lg border border-gray-300 p-3"
+      />
+
+      <label className="mb-1 block font-semibold">
+        Payment Method
+      </label>
+
+      <select
+        value={bookingDepositForm.paymentMethod}
+        onChange={(e) =>
+          setBookingDepositForm((prev) => ({
+            ...prev,
+            paymentMethod: e.target.value,
+          }))
+        }
+        className="mb-3 w-full rounded-lg border border-gray-300 p-3"
+      >
+        <option value="Cash">Cash</option>
+        <option value="Phone Pay">Phone Pay</option>
+      </select>
+
+      <label className="mb-1 block font-semibold">
+        Description
+      </label>
+
+      <textarea
+        value={bookingDepositForm.description}
+        onChange={(e) =>
+          setBookingDepositForm((prev) => ({
+            ...prev,
+            description: e.target.value,
+          }))
+        }
+        className="mb-4 w-full rounded-lg border border-gray-300 p-3"
+        rows={3}
+      />
+
+      <div className="flex justify-end gap-3">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => setEditingBookingTx(null)}
+          className="rounded-lg bg-gray-200 px-4 py-2"
+        >
+          Cancel
+        </button>
+
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => void handleUpdateBookingDeposit()}
+          className="rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white disabled:opacity-50"
+        >
+          {saving ? "Saving..." : "Update Deposit"}
+        </button>
+      </div>
+
+    </div>
+  </div>
+)}
 
     </div>
   </div>

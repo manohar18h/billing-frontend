@@ -57,7 +57,13 @@ const LoanItems: React.FC = () => {
   );
 
   const [itemInputValue, setItemInputValue] = useState("");
-
+const [bookingGoldWeight, setBookingGoldWeight] = useState("");
+const [interestRateInput, setInterestRateInput] = useState("");
+const [bookingGoldRate, setBookingGoldRate] = useState("");
+const [bookingRateAdjustment, setBookingRateAdjustment] = useState(0);
+const [bookingDepositDate, setBookingDepositDate] = useState(
+  new Date().toISOString().slice(0, 10)
+);
   const loanCustomerId =
     location.state?.loanCustomerId || localStorage.getItem("loanCustomerId");
 
@@ -159,6 +165,7 @@ const validateFullPrincipalPayment = (): boolean => {
       gross_weight: 0.0,
       net_weight: 0.0,
       rate_of_interest: 0.0,
+       bookingGoldRate: 0.0,
       total_amount: 0.0,
       total_amount1: 0.0,
       paymentMethod1: "",
@@ -169,7 +176,9 @@ const validateFullPrincipalPayment = (): boolean => {
       deliveryStatus: "",
     });
     setItemErrors({});
-    setItemInputValue("");
+setItemInputValue("");
+setInterestRateInput("");
+setBookingRateAdjustment(0);
   };
 
   const [item, setItem] = useState({
@@ -178,6 +187,7 @@ const validateFullPrincipalPayment = (): boolean => {
     gross_weight: 0.0,
     net_weight: 0.0,
     rate_of_interest: 0.0,
+     bookingGoldRate: 0.0,
     total_amount: 0.0,
     total_amount1: 0.0,
     paymentMethod1: "",
@@ -218,6 +228,36 @@ const [itemOptions, setItemOptions] = useState<string[]>([]);
   )
     return "Silver";
   return "";
+};
+
+const getBookingMetalRate = (metal: string): number => {
+  switch (metal) {
+    case "24 Gold":
+      return Number(localStorage.getItem("Gold24Price")) || 0;
+
+    case "22 Gold":
+      return Number(localStorage.getItem("Gold22Price")) || 0;
+
+    case "999 Silver":
+      return Number(localStorage.getItem("Silver999Price")) || 0;
+
+    case "995 Silver":
+      return Number(localStorage.getItem("Silver995Price")) || 0;
+
+    default:
+      return 0;
+  }
+};
+
+
+const calculateBookingTotal = (
+  weight: number | string,
+  rate: number | string
+): number => {
+  const grossWeight = Number(weight) || 0;
+  const metalRate = Number(rate) || 0;
+
+  return (grossWeight * metalRate) / 10;
 };
 
 useEffect(() => {
@@ -284,6 +324,24 @@ const saveNewItemNamesIfNeeded = async (finalNames: string[]) => {
   }
 };
 
+const isBookingItem = (itemName: string[] | string) => {
+  const names = Array.isArray(itemName)
+    ? itemName
+    : String(itemName || "").split(",");
+
+  return names.some(
+    (name) => name.trim().toLowerCase() === "booking"
+  );
+};
+
+const selectedLoanItem = itemsList.find(
+  (itm) => itm.loanId === selectedItemId
+);
+
+const selectedIsBooking = selectedLoanItem
+  ? isBookingItem(selectedLoanItem.itemName)
+  : false;
+
 const capitalizeWords = (text: string) => {
   return text.toLowerCase().replace(/\b\w/g, (char) => char.toUpperCase());
 };
@@ -294,18 +352,42 @@ const capitalizeWords = (text: string) => {
   };
 
   const handleItemSubmit = async (finalItem = item) => {
-    console.log("customerid  in order  :  " + loanCustomerId);
-    console.log("Token id: " + token);
+   
+const bookingItem = isBookingItem(finalItem.itemName);
 
-     
 
-    // ✅ Convert array → comma separated string
-   const payload = {
-    ...finalItem,
-    itemName: Array.isArray(finalItem.itemName)
-      ? finalItem.itemName.join(", ")
-      : finalItem.itemName,
-  };
+const bookingPaidAmount =
+  asNumber(finalItem.total_amount1) +
+  asNumber(finalItem.total_amount2);
+
+if (bookingItem) {
+  const totalAmount = asNumber(finalItem.total_amount);
+
+  if (Math.abs(bookingPaidAmount - totalAmount) > 0.01) {
+    alert("Booking registration must be fully paid.");
+    return;
+  }
+
+  if (
+    bookingPaidAmount <= 0 ||
+    (asNumber(finalItem.total_amount1) > 0 &&
+      !finalItem.paymentMethod1) ||
+    (asNumber(finalItem.total_amount2) > 0 &&
+      !finalItem.paymentMethod2)
+  ) {
+    alert("Enter valid payment amounts and select their payment methods.");
+    return;
+  }
+}
+
+const payload = {
+  ...finalItem,
+  itemName: Array.isArray(finalItem.itemName)
+    ? finalItem.itemName.join(", ")
+    : finalItem.itemName,
+  ...(bookingItem ? { paid_amount: bookingPaidAmount } : {}),
+};
+
     console.log("Request Body:", JSON.stringify(payload, null, 2));
 
     try {
@@ -339,6 +421,9 @@ const capitalizeWords = (text: string) => {
       }
     }
   };
+
+
+
   useEffect(() => {
     localStorage.removeItem("AllowExEdit");
 
@@ -546,6 +631,10 @@ const capitalizeWords = (text: string) => {
 
   const handleItemDelete = async () => {};
 
+  const hasNonBookingItems = itemsList.some(
+  (itm) => !isBookingItem(itm.itemName)
+);
+
   return (
     <Box>
       <Paper
@@ -592,6 +681,16 @@ const capitalizeWords = (text: string) => {
           }}
         >
           {Object.entries(item).map(([key, value]) => {
+            // Hide Booking Gold Rate's separate grid cell.
+// It will use the Rate Of Interest position instead.
+if (
+  key === "bookingGoldRate" &&
+  !isBookingItem(item.itemName)
+) {
+  return null;
+}
+
+
             // ✅ Hide due_interest_amount when adding new item
             if (key === "due_interest_amount" && !isEditing) {
               return null;
@@ -604,16 +703,20 @@ const capitalizeWords = (text: string) => {
                     select
                     label="Metal"
                     value={item.metal}
-                    onChange={(e) => {
-                      const selectedMetal = e.target.value;
-                      setItem({
-                        ...item,
-                        metal: selectedMetal,
-                        itemName: [],
-                      });
-                      setItemInputValue("");
-                      setItemErrors((prev) => ({ ...prev, itemName: "" }));
-                    }}
+                   onChange={(e) => {
+  const selectedMetal = e.target.value;
+
+  setItem((prev) => ({
+    ...prev,
+    metal: selectedMetal,
+    itemName: [],
+    bookingGoldRate: getBookingMetalRate(selectedMetal),
+  }));
+
+  setBookingRateAdjustment(0);
+  setItemInputValue("");
+  setItemErrors((prev) => ({ ...prev, itemName: "" }));
+}}
                     
                     error={!!itemErrors.metal}
                     helperText={itemErrors.metal || ""}
@@ -681,6 +784,7 @@ const capitalizeWords = (text: string) => {
                     <MenuItem value="Delivered">Delivered</MenuItem>
                     <MenuItem value="Pending">Pending</MenuItem>
                   </TextField>
+          
                 ) : key === "itemStatus" ? (
                   <TextField
                     select
@@ -791,7 +895,116 @@ const capitalizeWords = (text: string) => {
                     <MenuItem value="Phone Pay">Phone Pay</MenuItem>
                     <MenuItem value="Cash">Cash</MenuItem>
                   </TextField>
-                ) : key === "itemName" ? (
+                          
+
+
+) : key === "rate_of_interest" ? (
+  <TextField
+    {...thickTextFieldProps}
+    label="Interest Rate (%)"
+    type="text"
+    value={interestRateInput}
+    placeholder="Enter interest rate"
+    onChange={(e) => {
+      const value = e.target.value;
+
+      // Allow negative and positive decimal values
+      if (/^-?\d*\.?\d*$/.test(value)) {
+        setInterestRateInput(value);
+
+        // Update numeric item value only when input is complete
+        if (
+          value !== "" &&
+          value !== "-" &&
+          value !== "." &&
+          value !== "-."
+        ) {
+          setItem((prev) => ({
+            ...prev,
+            rate_of_interest: Number(value),
+          }));
+        } else if (value === "") {
+          setItem((prev) => ({
+            ...prev,
+            rate_of_interest: 0,
+          }));
+        }
+      }
+    }}
+    fullWidth
+  />
+) : key === "bookingGoldRate" ? (
+  <Box>
+    <TextField
+      {...thickTextFieldProps}
+      label="Booking Gold / Silver Rate (₹/10 gram)"
+      type="number"
+      value={item.bookingGoldRate === 0 ? "" : item.bookingGoldRate}
+      onChange={(e) => {
+  const newRate = e.target.value === "" ? 0 : Number(e.target.value);
+
+  setBookingRateAdjustment(0);
+
+  setItem((prev) => ({
+    ...prev,
+    bookingGoldRate: newRate,
+    total_amount: calculateBookingTotal(
+      prev.gross_weight,
+      newRate
+    ),
+  }));
+}}
+      inputProps={{ min: 0, step: "0.01" }}
+      fullWidth
+    />
+
+   
+<Box display="flex" gap={1} mt={1} flexWrap="wrap">
+  {[500, 700, 1000].map((adjustment) => (
+    <Button
+      key={adjustment}
+      size="small"
+      variant={
+        bookingRateAdjustment === adjustment
+          ? "contained"
+          : "outlined"
+      }
+      color="success"
+      onClick={() => {
+        setBookingRateAdjustment(adjustment);
+
+        setItem((prev) => {
+          const newRate =
+            getBookingMetalRate(prev.metal) + adjustment;
+
+          return {
+            ...prev,
+            bookingGoldRate: newRate,
+            total_amount: calculateBookingTotal(
+              prev.gross_weight,
+              newRate
+            ),
+          };
+        });
+      }}
+    >
+      +{adjustment.toLocaleString("en-IN")}
+    </Button>
+  ))}
+</Box>
+
+
+    <Typography
+      variant="caption"
+      color="text.secondary"
+      sx={{ display: "block", mt: 0.5 }}
+    >
+      Base rate: ₹{getBookingMetalRate(item.metal).toLocaleString("en-IN")}
+      /gram
+    </Typography>
+  </Box>
+) : key === "itemName" ? (
+
                   <Autocomplete
   multiple
   freeSolo
@@ -808,10 +1021,20 @@ const capitalizeWords = (text: string) => {
       .map((value) => capitalizeWords(String(value).trim()))
       .filter(Boolean);
 
-    setItem({
-      ...item,
-      itemName: formattedValues,
-    });
+ setItem((prev) => {
+  const booking = isBookingItem(formattedValues);
+
+  return {
+    ...prev,
+    itemName: formattedValues,
+    bookingGoldRate: booking
+      ? prev.bookingGoldRate || getBookingMetalRate(prev.metal)
+      : 0,
+    ...(booking ? { deliveryStatus: "Pending" } : {}),
+  };
+});
+
+setBookingRateAdjustment(0);
 
     if (itemErrors.itemName) {
       setItemErrors((prev) => ({
@@ -895,9 +1118,21 @@ const capitalizeWords = (text: string) => {
                             : Number(e.target.value)
                           : e.target.value;
 
-                      const updatedOrder = { ...item, [key]: newValue };
+                   setItem((prev) => {
+  const updatedOrder = { ...prev, [key]: newValue };
 
-                      setItem(updatedOrder);
+  if (
+    key === "gross_weight" &&
+    isBookingItem(prev.itemName)
+  ) {
+    updatedOrder.total_amount = calculateBookingTotal(
+      newValue,
+      prev.bookingGoldRate
+    );
+  }
+
+  return updatedOrder;
+});
 
                       if (itemErrors[key]) {
                         setItemErrors((prev) => ({ ...prev, [key]: "" }));
@@ -941,6 +1176,24 @@ disabled={
     ...item,
     itemName: finalNames,
   };
+  // Booking interest rate must be negative
+if (
+  isBookingItem(finalNames) &&
+  Number(interestRateInput) >= 0
+) {
+  alert(
+    "Please enter Interest Rate in negative digits. Example: -0.5"
+  );
+  return;
+}
+  if (
+  interestRateInput === "-" ||
+  interestRateInput === "." ||
+  interestRateInput === "-."
+) {
+  alert("Please enter a valid Interest Rate.");
+  return;
+}
 
   setItem(finalItem);
   setItemInputValue("");
@@ -981,8 +1234,12 @@ disabled={
                   <th className="border px-3 py-2">Total</th>
                   <th className="border px-3 py-2">Due</th>
                   <th className="border px-3 py-2 ">R O Interest</th>
-                  <th className="border px-3 py-2 ">Due Interest</th>
+                  {hasNonBookingItems && (
+  <th className="border px-3 py-2">Due Interest</th>
+)}
                   <th className="border px-3 py-2">Pay</th>
+                  <th className="border px-3 py-2">Accrued Benefit</th>
+<th className="border px-3 py-2">Paid Benefit</th>
                   <th className="border px-3 py-2">View</th>
                   <th className="border px-3 py-2">Edit</th>
                   <th className="border px-3 py-2">Delete</th>
@@ -1056,14 +1313,16 @@ disabled={
                       </div>
                     </TableCell>
 
-                    <TableCell
-                      className="border px-3 py-2 text-center"
-                      sx={{ fontSize: "0.95rem" }}
-                    >
-                      <div className="flex justify-center items-center">
-                        {itm.due_interest_amount}
-                      </div>
-                    </TableCell>
+                    {hasNonBookingItems && (
+  <TableCell
+    className="border px-3 py-2 text-center"
+    sx={{ fontSize: "0.95rem" }}
+  >
+    {isBookingItem(itm.itemName)
+      ? "-"
+      : formatMoney(itm.due_interest_amount ?? 0)}
+  </TableCell>
+)}
 
                     <TableCell
                       className="border px-3 py-2 text-center"
@@ -1071,18 +1330,30 @@ disabled={
                     >
                       <div className="flex justify-center items-center">
                         {asNumber(itm.due_amount) !== 0 ||
-                        asNumber(itm.due_interest_amount) !== 0 ? (
+  asNumber(itm.due_interest_amount) !== 0 ||
+  isBookingItem(itm.itemName) ? (
                           <IconButton
                             size="medium"
                             sx={{
                               color: "#4CAF50", // solid green background
                               "&:hover": { backgroundColor: "#E0E0E0" },
                             }}
-                            onClick={() => {
-                              setSelectedItemId(itm.loanId);
-                              setPayAmount("");
-                              setPayDialogOpen(true);
-                            }}
+             onClick={() => {
+  setSelectedItemId(itm.loanId);
+  setPayAmount("");
+  setPayMethod("");
+  setBookingGoldWeight("");
+  setBookingGoldRate("");
+  setBookingDepositDate(new Date().toLocaleDateString("en-CA"));
+
+  setPayType(
+    isBookingItem(itm.itemName)
+      ? "Paying Booking Benefit"
+      : ""
+  );
+
+  setPayDialogOpen(true);
+}}
                           >
                             <CurrencyRupeeIcon fontSize="medium" />
                           </IconButton>
@@ -1091,6 +1362,18 @@ disabled={
                         )}
                       </div>
                     </TableCell>
+
+                    <TableCell className="border px-3 py-2 text-center">
+  {isBookingItem(itm.itemName)
+    ? formatMoney(itm.bookingBenefitAccrued ?? 0)
+    : "-"}
+</TableCell>
+
+<TableCell className="border px-3 py-2 text-center">
+  {isBookingItem(itm.itemName)
+    ? formatMoney(itm.bookingBenefitPaid ?? 0)
+    : "-"}
+</TableCell>
 
                     <TableCell
                       className="border px-3 py-2 text-center"
@@ -1135,7 +1418,8 @@ disabled={
                                   : [],
                                 gross_weight: itm.gross_weight || 0,
                                 net_weight: itm.net_weight || 0,
-                                rate_of_interest: itm.rate_of_interest || 0,
+                               rate_of_interest: itm.rate_of_interest || 0,
+bookingGoldRate: itm.bookingGoldRate ?? itm.booking_gold_rate ?? 0,
                                 total_amount: itm.total_amount || 0,
                                 total_amount1: itm.total_amount1 ?? itm.totalAmount1 ?? 0,
 paymentMethod1: itm.paymentMethod1 ?? itm.payment_method1 ?? "",
@@ -1150,7 +1434,11 @@ paymentMethod2: itm.paymentMethod2 ?? itm.payment_method2 ?? "",
                                 itemStatus:
                                   itm.itemStatus || itm.item_status || "",
                               });
-
+setInterestRateInput(
+  itm.rate_of_interest != null
+    ? String(itm.rate_of_interest)
+    : ""
+);
                               setIsEditing(true);
                               setEditingItemId(itm.loanId); // still keep the orderId in a separate state
                               setItemInputValue("");
@@ -1276,13 +1564,70 @@ paymentMethod2: itm.paymentMethod2 ?? itm.payment_method2 ?? "",
                 },
               }}
             >
-              <MenuItem value="">
-                <em>Select Payment Type</em>
-              </MenuItem>
-              <MenuItem value="Paying Principle">Paying Principle</MenuItem>
-              <MenuItem value="Adding Principle">Adding Principle</MenuItem>
-              <MenuItem value="Paying Interest">Paying Interest</MenuItem>
-            </TextField>
+         
+<MenuItem value="">
+  <em>Select Payment Type</em>
+</MenuItem>
+
+{selectedIsBooking ? (
+  <>
+    <MenuItem value="Adding Principle">
+      Add Booking Deposit
+    </MenuItem>
+    <MenuItem value="Paying Booking Benefit">
+      Pay Booking Benefit
+    </MenuItem>
+  </>
+) : (
+  <>
+    <MenuItem value="Paying Principle">Paying Principle</MenuItem>
+    <MenuItem value="Adding Principle">Adding Principle</MenuItem>
+    <MenuItem value="Paying Interest">Paying Interest</MenuItem>
+  </>
+)}
+
+
+
+ </TextField>
+
+ {selectedIsBooking && payType === "Adding Principle" && (
+  <>
+    <TextField
+      label="Additional Gold Weight (grams)"
+      type="number"
+      value={bookingGoldWeight}
+      onChange={(e) => setBookingGoldWeight(e.target.value)}
+      inputProps={{ min: 0, step: "0.001" }}
+      fullWidth
+      required
+    />
+
+    <TextField
+      label="Gold Rate (₹/gram)"
+      type="number"
+      value={bookingGoldRate}
+      onChange={(e) => setBookingGoldRate(e.target.value)}
+      inputProps={{ min: 0, step: "0.01" }}
+      fullWidth
+      required
+    />
+
+    <TextField
+      label="Deposit Date"
+      type="date"
+      value={bookingDepositDate}
+      onChange={(e) => setBookingDepositDate(e.target.value)}
+      InputLabelProps={{ shrink: true }}
+      inputProps={{
+        max: new Date().toLocaleDateString("en-CA"),
+      }}
+      fullWidth
+      required
+    />
+  </>
+)}
+
+
             <TextField
               select
               label="Payment Method"
@@ -1338,83 +1683,151 @@ paymentMethod2: itm.paymentMethod2 ?? itm.payment_method2 ?? "",
             Cancel
           </Button>
           <Button
-            onClick={async () => {
-              if (!selectedItemId || !payAmount) return;
+      onClick={async () => {
+  if (!selectedItemId || !payAmount) {
+    alert("Please enter the amount.");
+    return;
+  }
 
-                 // Full principal payment validation
-    if (!validateFullPrincipalPayment()) {
-      return;
+  const amount = Number(payAmount);
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert("Enter a valid amount greater than zero.");
+    return;
+  }
+
+  if (!payMethod) {
+    alert("Please select a payment method.");
+    return;
+  }
+
+  if (!payType) {
+    alert("Please select a payment type.");
+    return;
+  }
+
+  try {
+    if (selectedIsBooking) {
+      // =====================================
+      // BOOKING: ADD NEW DEPOSIT
+      // =====================================
+      if (payType === "Adding Principle") {
+        const goldWeight = Number(bookingGoldWeight);
+        const goldRate = Number(bookingGoldRate);
+
+        if (!Number.isFinite(goldWeight) || goldWeight <= 0) {
+          alert("Enter a valid additional gold weight.");
+          return;
+        }
+
+        if (!Number.isFinite(goldRate) || goldRate <= 0) {
+          alert("Enter a valid gold rate.");
+          return;
+        }
+
+        if (!bookingDepositDate) {
+          alert("Select the deposit date.");
+          return;
+        }
+
+        if (bookingDepositDate > new Date().toLocaleDateString("en-CA")) {
+          alert("Deposit date cannot be in the future.");
+          return;
+        }
+
+        await api.post(
+          `/admin/booking/${selectedItemId}/deposit`,
+          {
+            amount,
+            goldWeight,
+            goldRate,
+            depositDate: bookingDepositDate,
+            paymentMethod: payMethod,
+          },
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+      }
+
+      // =====================================
+      // BOOKING: PAY ACCRUED BENEFIT
+      // =====================================
+      else if (payType === "Paying Booking Benefit") {
+        const accruedBenefit = Number(
+          selectedLoanItem?.bookingBenefitAccrued ?? 0
+        );
+
+        if (amount > accruedBenefit) {
+          alert("Payment cannot exceed accrued Booking benefit.");
+          return;
+        }
+
+        await api.post(
+          `/admin/loanTransaction/${selectedItemId}/${payMethod}/${payType}/${payAmount}`,
+          {},
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          }
+        );
+      } else {
+        alert("Invalid Booking payment type.");
+        return;
+      }
+    } else {
+      // =====================================
+      // NORMAL LOAN: EXISTING PAYMENT FLOW
+      // =====================================
+      if (!validateFullPrincipalPayment()) {
+        return;
+      }
+
+      await api.post(
+        `/admin/loanTransaction/${selectedItemId}/${payMethod}/${payType}/${payAmount}`,
+        {},
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
     }
 
-              console.log("pay orderId:", selectedItemId);
-              console.log("payMethod:", payMethod);
-              console.log("payType:", payType);
-              console.log("payAmount:", payAmount);
+    // Refresh selected item after successful transaction
+    const response = await api.get(
+      `/admin/getLoanItemByLoanId/${selectedItemId}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
 
-              try {
-                await api.post(
-                  `/admin/loanTransaction/${selectedItemId}/${payMethod}/${payType}/${payAmount}`,
-                  {},
-                  { headers: { Authorization: `Bearer ${token}` } },
-                );
+    const updatedItems = itemsList.map((o) =>
+      o.loanId === selectedItemId ? response.data : o
+    );
 
-                const updatedItems = itemsList.map((o) => {
-                  if (o.loanId !== selectedItemId) return o;
+    setItemsList(updatedItems);
 
-                  const paid = Number(payAmount);
+    sessionStorage.setItem(
+      "itemsState",
+      JSON.stringify({ itemsList: updatedItems })
+    );
 
-                  let newTotal = o.total_amount ?? 0;
-                  let newExistDue = o.due_amount ?? 0;
-                  let newPaid = o.paid_amount ?? 0;
-                  let newExistInterestDue = o.due_interest_amount ?? 0;
-                  let newPaidInterestAmount = o.paid_interest_amount ?? 0;
+    setPayDialogOpen(false);
+    setPayAmount("");
+    setPayMethod("");
+    setPayType("");
+    setBookingGoldWeight("");
+    setBookingGoldRate("");
+    setBookingDepositDate(new Date().toLocaleDateString("en-CA"));
 
-                  if (payType === "Paying Interest") {
-                    newPaidInterestAmount += paid;
-                    newExistInterestDue = Math.max(
-                      newExistInterestDue - paid,
-                      0,
-                    );
-                  } else if (payType === "Paying Principle") {
-                    newExistDue = Math.max(newExistDue - paid, 0);
-                    newPaid += paid;
-                  } else if (payType === "Adding Principle") {
-                    newTotal += paid;
-                    newExistDue += paid;
-                  }
+  } catch (err: any) {
+    console.error("Booking/loan payment failed:", err);
 
-                  // rounding safety
-                  if (Math.abs(newTotal) < 0.01) newTotal = 0;
-                  if (Math.abs(newExistDue) < 0.01) newExistDue = 0;
-                  if (Math.abs(newExistInterestDue) < 0.01)
-                    newExistInterestDue = 0;
-
-                  return {
-                    ...o,
-                    total_amount: newTotal,
-                    paid_amount: newPaid,
-                    due_amount: newExistDue,
-                    paid_interest_amount: newPaidInterestAmount,
-                    due_interest_amount: newExistInterestDue,
-                  };
-                });
-
-                setItemsList(updatedItems);
-                const checkPayEdit = localStorage.getItem(
-                  "editBillFromBillLoanDetails",
-                );
-                sessionStorage.setItem(
-                  "itemsState",
-                  JSON.stringify({
-                    itemsList: updatedItems,
-                  }),
-                );
-                setPayDialogOpen(false);
-              } catch (err) {
-                console.error("Payment failed:", err);
-                alert("Payment failed");
-              }
-            }}
+    alert(
+      err.response?.data?.message ||
+      err.response?.data ||
+      "Payment failed. Please check the server response."
+    );
+  }
+}}
             color="primary"
             variant="contained"
           >
