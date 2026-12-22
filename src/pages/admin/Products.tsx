@@ -1,3 +1,4 @@
+
 import React, { useState, useRef, useEffect } from "react";
 import {
   Box,
@@ -7,18 +8,19 @@ import {
   Button,
   CircularProgress,
   Grid,
-  Table,
-  TableHead,
-  TableRow,
-  TableCell,
-  TableBody,
-  MenuItem,
+   MenuItem,
   Autocomplete,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  InputAdornment,
 } from "@mui/material";
 import api from "@/services/api";
 import QRCode from "qrcode";
 import { useWorkers } from "@/contexts/WorkersContext";
 import { useNavigate } from "react-router-dom";
+import SearchIcon from "@mui/icons-material/Search";
 
 const prettySelectSx = {
   "& .MuiOutlinedInput-root": {
@@ -87,6 +89,17 @@ type StockProduct = {
   itemCode?: string | null;
   barcodeImageBase64?: string | null;
   epcNumber?: string | null;
+
+    stone_rate?: number | null;
+  wax_rate?: number | null;
+  diamond_rate?: number | null;
+  bits_rate?: number | null;
+  enamel_rate?: number | null;
+  pearls_rate?: number | null;
+  other_rate?: number | null;
+
+  methodType2?: string | null;
+  sellingDate?: string | null;
 };
 
 interface StockProductResponse {
@@ -219,7 +232,17 @@ const Products: React.FC = () => {
 
   const [product, setProduct] = useState<ProductForm>(initialProduct);
 
-  const [q, setQ] = useState<ProductQuery>(initialQuery);
+const [editBarcodeInput, setEditBarcodeInput] = useState("");
+const [editingBarcode, setEditingBarcode] = useState<string | null>(null);
+const [isEditingSold, setIsEditingSold] = useState(false);
+const [editSearchLoading, setEditSearchLoading] = useState(false);
+ 
+const [editPasswordDialogOpen, setEditPasswordDialogOpen] = useState(false);
+const [editPassword, setEditPassword] = useState("");
+const [editPasswordLoading, setEditPasswordLoading] = useState(false);
+const [pendingEditPayload, setPendingEditPayload] = useState<any>(null);
+
+const [q, setQ] = useState<ProductQuery>(initialQuery);
 
   const platedProduct = isPlatedMetal(product.metal);
 
@@ -254,7 +277,7 @@ const Products: React.FC = () => {
   const [saveEpcLoading, setSaveEpcLoading] = useState(false);
   const [labelImageSrc, setLabelImageSrc] = useState("");
   // controls visibility of the Products form
-  const [showProductForm, setShowProductForm] = useState(false);
+const [showProductForm, setShowProductForm] = useState(true);
   const onQChange =
     (k: keyof ProductQuery) => (e: React.ChangeEvent<HTMLInputElement>) =>
       setQ((p) => ({ ...p, [k]: e.target.value }));
@@ -393,6 +416,10 @@ const Products: React.FC = () => {
       .filter((name): name is string => Boolean(name));
     setItemOptions(names);
   };
+
+
+
+
 
   const saveNewItemNameIfNeeded = async (
     metal: string,
@@ -607,11 +634,13 @@ const Products: React.FC = () => {
         : "Making charges must be greater than 0";
     }
 
-    if (!product.stock || !product.stock.trim()) {
-      newErrors.stock = "Required";
-    } else if (Number(product.stock) <= 0) {
-      newErrors.stock = "Stock must be greater than 0";
-    }
+ if (!isEditingSold) {
+  if (!product.stock || !product.stock.trim()) {
+    newErrors.stock = "Required";
+  } else if (Number(product.stock) <= 0) {
+    newErrors.stock = "Stock must be greater than 0";
+  }
+}
 
     if (!product.stockBox.trim()) {
       newErrors.stockBox = "Required";
@@ -644,6 +673,10 @@ const Products: React.FC = () => {
 
   const onSubmitProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isEditingSold) {
+  alert("This product is SOLD. Editing is not allowed.");
+  return;
+}
     if (!validateProduct()) {
       alert("Please fill the required fields.");
       return;
@@ -724,7 +757,15 @@ const Products: React.FC = () => {
       stockBox: product.stockBox.trim(),
 
       linkWorker: plated ? null : product.linkWorker?.trim(),
-    };
+       };
+
+    // For EDIT, ask for admin password only after clicking UPDATE PRODUCT.
+    if (editingBarcode) {
+      setPendingEditPayload(payload);
+      setEditPassword("");
+      setEditPasswordDialogOpen(true);
+      return;
+    }
 
     try {
       setSubmitLoading(true);
@@ -732,15 +773,25 @@ const Products: React.FC = () => {
 
       console.log("Request Body:", payload);
 
-      const res = await api.post<StockProduct | StockProduct[]>(
-        `${basePath}/addStockProduct`,
-        payload,
-        {
-          headers: {
-            Authorization: token ? `Bearer ${token}` : "",
-          },
+     const res = editingBarcode
+  ? await api.put<StockProduct>(
+      `/admin/updateStockProduct/${encodeURIComponent(editingBarcode)}`,
+      payload,
+      {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
         },
-      );
+      },
+    )
+  : await api.post<StockProduct | StockProduct[]>(
+      `${basePath}/addStockProduct`,
+      payload,
+      {
+        headers: {
+          Authorization: token ? `Bearer ${token}` : "",
+        },
+      },
+    );
       const data = res.data;
       const savedProduct = Array.isArray(data) ? data[0] : data;
 
@@ -780,10 +831,14 @@ const Products: React.FC = () => {
         }
       }
 
-      setProduct(initialProduct);
-      setProductItemInputValue("");
-      setProductItemDropdownOpen(false);
-      setErrors({});
+  setProduct(initialProduct);
+setProductItemInputValue("");
+setProductItemDropdownOpen(false);
+setErrors({});
+
+setEditingBarcode(null);
+setIsEditingSold(false);
+setEditBarcodeInput("");
     } catch (err: unknown) {
       if (err instanceof Error) {
         console.error("Add product failed:", err.message);
@@ -891,6 +946,95 @@ const Products: React.FC = () => {
     );
   };
 
+const verifyPasswordAndUpdateProduct = async () => {
+  if (!editPassword.trim()) {
+    alert("Please enter admin password.");
+    return;
+  }
+
+  if (!editingBarcode || !pendingEditPayload) {
+    alert("No product is selected for updating.");
+    return;
+  }
+
+  try {
+    setEditPasswordLoading(true);
+
+    const token = localStorage.getItem("token") ?? "";
+
+    // Step 1: Verify admin password on backend.
+    await api.post(
+      "/admin/verify-admin-action-password",
+      { password: editPassword },
+      {
+        headers: token
+          ? { Authorization: `Bearer ${token}` }
+          : undefined,
+      },
+    );
+
+    // Step 2: Update product only after successful verification.
+    setSubmitLoading(true);
+
+    const response = await api.put<StockProduct>(
+      `/admin/updateStockProduct/${encodeURIComponent(editingBarcode)}`,
+      pendingEditPayload,
+      {
+        headers: token
+          ? { Authorization: `Bearer ${token}` }
+          : undefined,
+      },
+    );
+
+    const updatedProduct = response.data;
+    const updatedBarcode = updatedProduct.barcodeValue || editingBarcode;
+
+    // Refresh barcode/RFID information.
+    try {
+      const barcodeResponse = await api.get<StockProduct>(
+        "/admin/getByBarcode",
+        {
+          params: { barcodeValue: updatedBarcode },
+          headers: token
+            ? { Authorization: `Bearer ${token}` }
+            : undefined,
+        },
+      );
+
+      setSelectedLabelRow(barcodeResponse.data);
+      setEpcValue(barcodeResponse.data.epcNumber ?? "");
+      setBarcodeSearch(updatedBarcode);
+      setLabelFlowSource("search");
+    } catch (refreshError) {
+      console.error("Updated product refresh failed:", refreshError);
+    }
+
+    setEditPasswordDialogOpen(false);
+    setEditPassword("");
+    setPendingEditPayload(null);
+
+    setProduct(initialProduct);
+    setProductItemInputValue("");
+    setProductItemDropdownOpen(false);
+    setErrors({});
+    setEditingBarcode(null);
+    setIsEditingSold(false);
+    setEditBarcodeInput("");
+
+    alert("Product updated successfully.");
+  } catch (error: any) {
+    console.error("Product update/password verification failed:", error);
+
+    alert(
+      error.response?.data?.message ||
+        "Incorrect admin password or product update failed.",
+    );
+  } finally {
+    setEditPasswordLoading(false);
+    setSubmitLoading(false);
+  }
+};
+
   const prepareLabelImage = async (
     row: StockProduct | null,
   ): Promise<string> => {
@@ -920,6 +1064,96 @@ const Products: React.FC = () => {
     if (Number.isNaN(n)) return String(value);
     return n.toFixed(3);
   };
+
+  const searchProductForEdit = async () => {
+  const barcode = editBarcodeInput.trim();
+
+  if (!barcode) {
+    alert("Please enter or scan a barcode.");
+    return;
+  }
+
+  try {
+    setEditSearchLoading(true);
+
+    const token = localStorage.getItem("token") ?? "";
+
+    const response = await api.get<StockProduct>(
+      "/admin/getByBarcode",
+      {
+        params: { barcodeValue: barcode },
+        headers: token
+          ? { Authorization: `Bearer ${token}` }
+          : undefined,
+      },
+    );
+
+    const data = response.data;
+
+    const sold =
+      String(data.methodType2 ?? "").toUpperCase() === "SELL";
+
+    setProduct({
+      metal: data.metal ?? "",
+      itemName: data.itemName ?? "",
+      catalogue: String(data.catalogue ?? ""),
+      design: String(data.design ?? ""),
+      size: String(data.size ?? ""),
+      metal_weight: String(data.metal_weight ?? ""),
+      wastage: String(data.wastage ?? ""),
+      making_charges: String(data.making_charges ?? ""),
+
+      stone_weight: String(data.stone_weight ?? ""),
+      stone_rate: String(data.stone_rate ?? ""),
+      stone_amount: String(data.stone_amount ?? ""),
+
+      wax_weight: String(data.wax_weight ?? ""),
+      wax_rate: String(data.wax_rate ?? ""),
+      wax_amount: String(data.wax_amount ?? ""),
+
+      diamond_weight: String(data.diamond_weight ?? ""),
+      diamond_rate: String(data.diamond_rate ?? ""),
+      diamond_amount: String(data.diamond_amount ?? ""),
+
+      bits_weight: String(data.bits_weight ?? ""),
+      bits_rate: String(data.bits_rate ?? ""),
+      bits_amount: String(data.bits_amount ?? ""),
+
+      enamel_weight: String(data.enamel_weight ?? ""),
+      enamel_rate: String(data.enamel_rate ?? ""),
+      enamel_amount: String(data.enamel_amount ?? ""),
+
+      pearls_weight: String(data.pearls_weight ?? ""),
+      pearls_rate: String(data.pearls_rate ?? ""),
+      pearls_amount: String(data.pearls_amount ?? ""),
+
+      other_weight: String(data.other_weight ?? ""),
+      other_rate: String(data.other_rate ?? ""),
+      other_amount: String(data.other_amount ?? ""),
+
+      stock: String(data.stock ?? ""),
+      stockBox: data.stockBox ?? "",
+      gross_weight: String(data.gross_weight ?? ""),
+    });
+
+    setEditingBarcode(data.barcodeValue ?? barcode);
+    setIsEditingSold(sold);
+    setProductItemInputValue(data.itemName ?? "");
+    setErrors({});
+    setShowProductForm(true);
+
+    if (sold) {
+      alert("This product is SOLD. Stock quantity cannot be edited.");
+    }
+  } catch (error) {
+    console.error("Product barcode search failed:", error);
+    alert("Product not found for this barcode.");
+    setEditingBarcode(null);
+    setIsEditingSold(false);
+  } finally {
+    setEditSearchLoading(false);
+  }
+};
 
   const handleSearchByBarcode = async () => {
     if (!barcodeSearch.trim()) {
@@ -1236,392 +1470,9 @@ const Products: React.FC = () => {
       }
     >
       <div className={role === "SALES" ? "max-w-7xl mx-auto space-y-8" : ""}>
-        {/* ---------- SEARCH STOCK PRODUCT ---------- */}
-        <Paper
-          elevation={0}
-          sx={{
-            mt: 4,
-            p: 4,
-            borderRadius: 3,
-            backgroundColor: "background.paper",
-            border: "1px solid #d0b3ff",
-            boxShadow: "0 10px 30px rgba(136,71,255,0.15)",
-          }}
-        >
-          {role === "SALES" && (
-            <Box display="flex" justifyContent="flex-end" mb={2}>
-              <Button
-                variant="outlined"
-                color="error"
-                onClick={() => navigate("/sales")}
-                sx={{
-                  borderRadius: "14px",
-                  px: 3,
-                  fontWeight: 700,
-                }}
-              >
-                Close
-              </Button>
-            </Box>
-          )}
-          <Typography variant="h5" fontWeight={700} color="primary" mb={3}>
-            Search Stock Product
-          </Typography>
+      
 
-          <Grid container spacing={2}>
-            {/* Metal (select) */}
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField
-                select
-                label="Metal"
-                value={q.metal}
-                onChange={(e) => {
-                  const selectedMetal = e.target.value;
-
-                  setQ((prev) => ({
-                    ...initialQuery,
-                    metal: selectedMetal,
-                    itemName: "",
-                  }));
-
-                  setSearchItemInputValue("");
-                  setSearchItemDropdownOpen(false);
-                  setTopResults(null);
-                  setTotalStock(0);
-                }}
-                fullWidth
-                sx={prettySelectSx}
-                InputLabelProps={{ shrink: true }}
-                SelectProps={{
-                  displayEmpty: true,
-                  renderValue: (val) =>
-                    val ? (
-                      (val as string)
-                    ) : (
-                      <span style={{ color: "#9aa0a6" }}>Select metal</span>
-                    ),
-                  MenuProps: {
-                    PaperProps: { sx: { borderRadius: 2, maxHeight: 320 } },
-                  },
-                }}
-              >
-                <MenuItem value="">
-                  <em>Select Metal</em>
-                </MenuItem>
-                <MenuItem value="24 Gold">24 Gold</MenuItem>
-                <MenuItem value="22 Gold">22 Gold</MenuItem>
-                <MenuItem value="999 Silver">999 Silver</MenuItem>
-                <MenuItem value="995 Silver">995 Silver</MenuItem>
-                <MenuItem value="Gold Plated">Gold Plated</MenuItem>
-                <MenuItem value="Silver Plated">Silver Plated</MenuItem>
-              </TextField>
-            </Grid>
-
-            {/* ItemName (select depends on metal) */}
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <Autocomplete
-                freeSolo
-                open={searchItemDropdownOpen && itemOptions.length > 0}
-                onOpen={() =>
-                  itemOptions.length > 0 && setSearchItemDropdownOpen(true)
-                }
-                onClose={() => setSearchItemDropdownOpen(false)}
-                options={itemOptions}
-                inputValue={searchItemInputValue}
-                value={q.itemName || ""}
-                disabled={!q.metal}
-                filterOptions={(options, state) =>
-                  options.filter((option) =>
-                    option
-                      .toLowerCase()
-                      .includes(state.inputValue.toLowerCase()),
-                  )
-                }
-                onInputChange={(_, newInputValue) => {
-                  const formatted = capitalizeWords(newInputValue);
-                  setSearchItemInputValue(formatted);
-                  setQ((prev) => ({ ...prev, itemName: formatted }));
-                  setSearchItemDropdownOpen(true);
-                }}
-                onChange={(_, newValue) => {
-                  const selected = newValue || "";
-                  setSearchItemInputValue(selected);
-                  setQ((prev) => ({ ...prev, itemName: selected }));
-                  setSearchItemDropdownOpen(false);
-                }}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label="ItemName"
-                    placeholder="Search item..."
-                    fullWidth
-                    InputLabelProps={{ shrink: true }}
-                    sx={prettySelectSx}
-                  />
-                )}
-              />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField
-                select
-                label="catalogue"
-                value={q.catalogue}
-                onChange={onQChange("catalogue")}
-                fullWidth
-                sx={prettySelectSx}
-                InputLabelProps={{ shrink: true }}
-                SelectProps={{
-                  displayEmpty: true,
-                  renderValue: (val) =>
-                    val ? (
-                      (val as string)
-                    ) : (
-                      <span style={{ color: "#9aa0a6" }}>Select Catalogue</span>
-                    ),
-                  MenuProps: {
-                    PaperProps: { sx: { borderRadius: 2, maxHeight: 320 } },
-                  },
-                }}
-              >
-                <MenuItem value="">
-                  <em>Select Catalogue</em>
-                </MenuItem>
-                <MenuItem value="Royal Gold">Royal Gold</MenuItem>
-                <MenuItem value="Star">Star</MenuItem>
-                <MenuItem value="SSP">SSP</MenuItem>
-                <MenuItem value="Navkar">Navkar</MenuItem>
-                <MenuItem value="Vardhaman">Vardhaman</MenuItem>
-                <MenuItem value="MJR">MJR</MenuItem>
-                <MenuItem value="MDC">MDC</MenuItem>
-                <MenuItem value="SWM">SWM</MenuItem>
-                <MenuItem value="OSS">OSS</MenuItem>
-                <MenuItem value="Gold Works">Gold Works</MenuItem>
-                <MenuItem value="Sri Mondal Jewels">Sri Mondal Jewels</MenuItem>
-                <MenuItem value="SK Jewels">SK Jewels</MenuItem>
-                <MenuItem value="Navratan Collection">
-                  Navratan Collection
-                </MenuItem>
-                <MenuItem value="Tops Collection">Tops Collection</MenuItem>
-                <MenuItem value="Jhumkhi Collection">Tops Collection</MenuItem>
-                <MenuItem value="Royal Ringtone">Royal Ringtone</MenuItem>
-                <MenuItem value="Gold Bond">Gold Bond</MenuItem>
-                <MenuItem value="Shree Viswakarma">Shree Viswakarma</MenuItem>
-                <MenuItem value="Self">Self</MenuItem>
-              </TextField>
-            </Grid>
-
-            {/* Design */}
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField
-                label="Design"
-                value={q.design}
-                onChange={onQChange("design")}
-                fullWidth
-              />
-            </Grid>
-
-            {/* Size */}
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField
-                label="Size"
-                value={q.size}
-                onChange={onQChange("size")}
-                inputProps={{
-                  step: "any",
-                  onKeyDown: (e) => {
-                    if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                      e.preventDefault();
-                    }
-                  },
-                }}
-                onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                fullWidth
-              />
-            </Grid>
-
-            {/* Weight */}
-            <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-              <TextField
-                select
-                label="Weight Range"
-                value={q.weightRange}
-                onChange={onQChange("weightRange")}
-                fullWidth
-                sx={prettySelectSx}
-                InputLabelProps={{ shrink: true }}
-                SelectProps={{
-                  displayEmpty: true,
-                  renderValue: (val) =>
-                    val ? (
-                      (val as string)
-                    ) : (
-                      <span style={{ color: "#9aa0a6" }}>
-                        Select Weight Range
-                      </span>
-                    ),
-                  MenuProps: {
-                    PaperProps: { sx: { borderRadius: 2, maxHeight: 320 } },
-                  },
-                }}
-              >
-                <MenuItem value="">
-                  <em>Select Weight Range</em>
-                </MenuItem>
-                <MenuItem value="0-10"> 0-10 </MenuItem>
-                <MenuItem value="10-20">10-20</MenuItem>
-                <MenuItem value="20-30">20-30</MenuItem>
-                <MenuItem value="30-40">30-40</MenuItem>
-                <MenuItem value="40-50">40-50</MenuItem>
-                <MenuItem value="50-60">50-60</MenuItem>
-                <MenuItem value="60-70">60-70</MenuItem>
-                <MenuItem value="70-80">70-80</MenuItem>
-                <MenuItem value="80-90">80-90</MenuItem>
-                <MenuItem value="90-100">90-100</MenuItem>
-              </TextField>
-            </Grid>
-
-            {totalStock > 0 && (
-              <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                <TextField
-                  label="Total Stock"
-                  value={totalStock}
-                  fullWidth
-                  InputProps={{
-                    readOnly: true,
-                  }}
-                />
-              </Grid>
-            )}
-          </Grid>
-
-          <Box display="flex" justifyContent="flex-end" mt={3}>
-            <Button
-              variant="contained"
-              onClick={searchTop}
-              disabled={topLoading}
-              sx={{ minWidth: 120 }} // <- margin-left to add space
-            >
-              {topLoading ? (
-                <CircularProgress size={20} color="inherit" />
-              ) : (
-                "Search"
-              )}
-            </Button>
-            <Button
-              variant="contained"
-              onClick={addProductStock}
-              disabled={topLoading}
-              sx={{ minWidth: 120, ml: 2 }}
-            >
-              {topLoading ? (
-                <CircularProgress size={20} color="inherit" />
-              ) : (
-                "Add Product"
-              )}
-            </Button>
-          </Box>
-        </Paper>
-
-        {/* ---------- TABLE A (only when search found) ---------- */}
-        {topResults && (
-          <Paper
-            elevation={0}
-            sx={{
-              mt: 4,
-              p: 4,
-              borderRadius: 3,
-              backgroundColor: "background.paper",
-              border: "1px solid #d0b3ff",
-              boxShadow: "0 10px 30px rgba(136,71,255,0.15)",
-            }}
-          >
-            <Typography variant="h6" fontWeight={600} mb={2}>
-              Result (Search Stock Product)
-            </Typography>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>ID</TableCell>
-                  <TableCell>Metal</TableCell>
-                  <TableCell>Item</TableCell>
-                  <TableCell>catalogue</TableCell>
-                  <TableCell>Design</TableCell>
-                  <TableCell>Size</TableCell>
-                  <TableCell>Weight</TableCell>
-                  <TableCell>Stock</TableCell>
-                  <TableCell>View</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {topResults.map((p) => {
-                  const isEditing = editingId === p.stockProductId;
-                  return (
-                    <TableRow key={p.stockProductId}>
-                      <TableCell>{p.stockProductId}</TableCell>
-                      <TableCell>{p.metal}</TableCell>
-                      <TableCell>{p.itemName}</TableCell>
-                      <TableCell>{p.catalogue ?? "-"}</TableCell>
-
-                      <TableCell>{p.design ?? "-"}</TableCell>
-
-                      <TableCell>{p.size ?? "-"}</TableCell>
-
-                      <TableCell>
-                        {isPlatedMetal(p.metal) ? "-" : (p.metal_weight ?? "-")}
-                      </TableCell>
-                      <TableCell>{p.stock ?? "-"}</TableCell>
-                      <TableCell>
-                        {!isEditing ? (
-                          <Button
-                            size="small"
-                            variant="outlined"
-                            onClick={() => {
-                              setEditingId(p.stockProductId);
-                              setEditValue(String(p.stock ?? ""));
-                            }}
-                          >
-                            Edit Stock
-                          </Button>
-                        ) : (
-                          <Box display="flex" gap={1} alignItems="center">
-                            <TextField
-                              size="small"
-                              type="number"
-                              inputProps={{ step: "any" }}
-                              placeholder="+ amount"
-                              value={editValue}
-                              onChange={(e) => setEditValue(e.target.value)}
-                              sx={{ maxWidth: 120 }}
-                            />
-                            <Button
-                              size="small"
-                              variant="contained"
-                              onClick={() => saveStock(p)}
-                              disabled={savingId === p.stockProductId}
-                            >
-                              {savingId === p.stockProductId
-                                ? "Saving…"
-                                : "Save"}
-                            </Button>
-                            <Button
-                              size="small"
-                              onClick={() => {
-                                setEditingId(null);
-                                setEditValue("");
-                              }}
-                            >
-                              Cancel
-                            </Button>
-                          </Box>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </Paper>
-        )}
+      
 
         {/* ---------- PRODUCTS FORM (shown only when search failed or fields missing) ---------- */}
         {showProductForm && (
@@ -1647,7 +1498,135 @@ const Products: React.FC = () => {
                   Products
                 </Typography>
 
-                <Grid container spacing={2}>
+{role !== "SALES" && (
+  <Box
+    sx={{
+      display: "flex",
+      justifyContent: "center",
+      width: "100%",
+      mb: 3,
+    }}
+  >
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: 1.5,
+        width: "100%",
+        maxWidth: 750,
+      }}
+    >
+      <TextField
+        fullWidth
+        placeholder="Scan or enter product barcode..."
+        value={editBarcodeInput}
+        onChange={(e) => setEditBarcodeInput(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            searchProductForEdit();
+          }
+        }}
+        InputProps={{
+          startAdornment: (
+            <InputAdornment position="start">
+              <SearchIcon sx={{ color: "#1976d2", fontSize: 25 }} />
+            </InputAdornment>
+          ),
+        }}
+        sx={{
+          "& .MuiOutlinedInput-root": {
+            height: 54,
+            borderRadius: "50px",
+            backgroundColor: "#fff",
+            paddingLeft: 1.5,
+            boxShadow: "0 3px 12px rgba(0,0,0,0.06)",
+            "& fieldset": {
+              borderColor: "#d6dce5",
+            },
+            "&:hover fieldset": {
+              borderColor: "#1976d2",
+            },
+            "&.Mui-focused fieldset": {
+              borderColor: "#1976d2",
+              borderWidth: 2,
+            },
+          },
+          "& input": {
+            fontSize: "15px",
+          },
+        }}
+      />
+
+      <Button
+        variant="contained"
+        onClick={searchProductForEdit}
+        disabled={editSearchLoading}
+        startIcon={
+          editSearchLoading ? (
+            <CircularProgress size={17} color="inherit" />
+          ) : (
+            <SearchIcon />
+          )
+        }
+        sx={{
+          height: 54,
+          minWidth: 135,
+          borderRadius: "50px",
+          textTransform: "none",
+          fontSize: "15px",
+          fontWeight: 700,
+          background: "linear-gradient(135deg, #1976d2, #1255a5)",
+          boxShadow: "0 4px 12px rgba(25,118,210,0.25)",
+          "&:hover": {
+            background: "linear-gradient(135deg, #1565c0, #0d47a1)",
+          },
+        }}
+      >
+        Search
+      </Button>
+
+      {editingBarcode && (
+        <Button
+          variant="outlined"
+          color="inherit"
+          onClick={() => {
+            setEditingBarcode(null);
+            setIsEditingSold(false);
+            setEditBarcodeInput("");
+            setProduct(initialProduct);
+            setProductItemInputValue("");
+            setErrors({});
+          }}
+          sx={{
+            height: 54,
+            borderRadius: "50px",
+            textTransform: "none",
+          }}
+        >
+          Clear
+        </Button>
+      )}
+    </Box>
+  </Box>
+)}
+{editingBarcode && (
+  <Typography color="primary" fontWeight={700} mb={2}>
+    Editing Barcode: {editingBarcode}
+  </Typography>
+)}
+
+             <fieldset
+  disabled={isEditingSold}
+  style={{
+    border: 0,
+    padding: 0,
+    margin: 0,
+    minWidth: 0,
+    width: "100%",
+  }}
+>
+  <Grid container spacing={2}>
                   {/* Metal select */}
                   <Grid size={{ xs: 12, sm: 6, md: 3 }}>
                     <TextField
@@ -2510,28 +2489,49 @@ const Products: React.FC = () => {
                     />
                   </Grid>
 
-                  {/* Stock */}
-                  <Grid size={{ xs: 12, sm: 6, md: 3 }}>
-                    <TextField
-                      label="Stock"
-                      type="number"
-                      value={product.stock}
-                      onChange={onProductChange("stock")}
-                      inputProps={{
-                        step: "any",
-                        min: "0",
-                        onKeyDown: (e) => {
-                          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-                            e.preventDefault();
-                          }
-                        },
-                      }}
-                      onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                      fullWidth
-                      error={!!errors.stock}
-                      helperText={errors.stock || ""}
-                    />
-                  </Grid>
+                 {/* Stock field / SOLD message */}
+{isEditingSold ? (
+  <Grid size={{ xs: 12 }}>
+    <Box
+      sx={{
+        p: 2,
+        border: "1px solid #ef9a9a",
+        backgroundColor: "#fff5f5",
+        borderRadius: 2,
+      }}
+    >
+      <Typography color="error" fontWeight={700}>
+        SOLD
+      </Typography>
+
+      <Typography color="error" variant="body2">
+        This product is already sold. Stock quantity cannot be edited.
+      </Typography>
+    </Box>
+  </Grid>
+) : (
+  <Grid size={{ xs: 12, sm: 6, md: 3 }}>
+    <TextField
+      label="Stock"
+      type="number"
+      value={product.stock}
+      onChange={onProductChange("stock")}
+      inputProps={{
+        step: "any",
+        min: "0",
+        onKeyDown: (e) => {
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+          }
+        },
+      }}
+      onWheel={(e) => (e.target as HTMLInputElement).blur()}
+      fullWidth
+      error={!!errors.stock}
+      helperText={errors.stock || ""}
+    />
+  </Grid>
+)}
 
                   {/* Stock */}
                   <Grid size={{ xs: 12, sm: 6, md: 3 }}>
@@ -2542,15 +2542,17 @@ const Products: React.FC = () => {
                       fullWidth
                       error={!!errors.stockBox}
                       helperText={errors.stockBox || ""}
+                      disabled={isEditingSold}
                     />
                   </Grid>
-                </Grid>
+                                </Grid>
+              </fieldset>
 
                 <Box display="flex" justifyContent="flex-end" mt={4}>
                   <Button
                     type="submit"
                     variant="contained"
-                    disabled={submitLoading}
+                    disabled={submitLoading || isEditingSold}
                     sx={{
                       background: "#8847FF",
                       fontWeight: 600,
@@ -2559,11 +2561,11 @@ const Products: React.FC = () => {
                       px: 5,
                     }}
                   >
-                    {submitLoading ? (
-                      <CircularProgress size={18} color="inherit" />
-                    ) : (
-                      "Submit"
-                    )}
+                   {submitLoading ? (
+  <CircularProgress size={18} color="inherit" />
+) : (
+  editingBarcode ? "UPDATE PRODUCT" : "ADD PRODUCT"
+)}
                   </Button>
                 </Box>
               </Paper>
@@ -2808,7 +2810,6 @@ const Products: React.FC = () => {
                     />
                   </Grid>
                 </Grid>
-
                 <Box display="flex" justifyContent="flex-end" mt={4}>
                   <Button
                     variant="outlined"
@@ -3042,8 +3043,76 @@ const Products: React.FC = () => {
             </Typography>
           </Paper>
         )}
+            {/* Admin password confirmation for product update */}
+        <Dialog
+          open={editPasswordDialogOpen}
+          onClose={() => {
+            if (!editPasswordLoading && !submitLoading) {
+              setEditPasswordDialogOpen(false);
+              setEditPassword("");
+              setPendingEditPayload(null);
+            }
+          }}
+          maxWidth="xs"
+          fullWidth
+        >
+          <DialogTitle>Confirm Admin Password</DialogTitle>
+
+          <DialogContent>
+            <Typography variant="body2" mb={2}>
+              Enter your admin password to update this product.
+            </Typography>
+
+            <TextField
+              autoFocus
+              fullWidth
+              type="password"
+              label="Admin Password"
+              value={editPassword}
+              onChange={(e) => setEditPassword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  verifyPasswordAndUpdateProduct();
+                }
+              }}
+              margin="dense"
+            />
+          </DialogContent>
+
+          <DialogActions>
+            <Button
+              onClick={() => {
+                setEditPasswordDialogOpen(false);
+                setEditPassword("");
+                setPendingEditPayload(null);
+              }}
+              disabled={editPasswordLoading || submitLoading}
+            >
+              Cancel
+            </Button>
+
+            <Button
+              variant="contained"
+              onClick={verifyPasswordAndUpdateProduct}
+              disabled={
+                editPasswordLoading ||
+                submitLoading ||
+                !editPassword.trim()
+              }
+            >
+              {editPasswordLoading || submitLoading ? (
+                <CircularProgress size={20} color="inherit" />
+              ) : (
+                "VERIFY & UPDATE"
+              )}
+            </Button>
+          </DialogActions>
+        </Dialog>
       </div>
+      
     </div>
+        
   );
 };
 
