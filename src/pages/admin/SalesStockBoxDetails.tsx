@@ -1,3 +1,4 @@
+
 // src/pages/admin/StockBoxDetails.tsx
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -849,39 +850,63 @@ const SalesStockBoxDetails: React.FC = () => {
           )}
         </div>
 
-        <div className="mb-6 rounded-2xl border bg-white p-5">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-xl font-bold">Physical Inventory Check</h2>
+      <div className="mb-6 rounded-2xl border bg-white p-5">
 
-              <p className="mt-1 text-sm text-gray-500">
-                Enter the pieces and total physical box weight you counted.
-              </p>
-            </div>
+  {/* HEADER */}
+  <div className="mb-5 flex items-center justify-between gap-3">
+    <div>
+      <h2 className="text-xl font-bold">
+        Physical Inventory Check
+      </h2>
 
-            {enteredActualWeight !== null && (
-              <div
-                className={`rounded-full px-4 py-2 text-sm font-bold ${
-                  currentCheckStatus === "ALL_GOOD"
-                    ? "bg-green-100 text-green-700"
-                    : currentCheckStatus === "PIECES_ISSUE"
-                      ? "bg-red-100 text-red-700"
-                      : currentCheckStatus === "WEIGHT_ISSUE"
-                        ? "bg-orange-100 text-orange-700"
-                        : "bg-red-100 text-red-700"
-                }`}
-              >
-                {currentCheckStatus === "ALL_GOOD"
-                  ? "✓ All Good"
-                  : currentCheckStatus === "PIECES_ISSUE"
-                    ? "⚠ Pieces Issue"
-                    : currentCheckStatus === "WEIGHT_ISSUE"
-                      ? "⚠ Weight Issue"
-                      : "⚠ Pieces & Weight Issue"}
-              </div>
-            )}
-          </div>
+      <p className="mt-1 text-sm text-gray-500">
+        Enter the pieces and total physical box weight you counted.
+      </p>
+    </div>
 
+    <button
+      type="button"
+      onClick={() => {
+        setActualCountInput(String(expectedCount));
+        setActualWeight(expectedWeight.toFixed(3));
+      }}
+      className="
+        shrink-0 rounded-full
+        bg-green-100 px-5 py-3
+        font-bold text-green-700
+        shadow-sm transition-all duration-200
+        hover:bg-green-200 hover:scale-105
+        active:scale-95
+      "
+    >
+      ✓ All Good
+    </button>
+  </div>
+
+  {/* CURRENT STATUS */}
+  {enteredActualWeight !== null && (
+    <div className="mb-5 flex justify-end">
+      <div
+        className={`rounded-full px-4 py-2 text-sm font-bold ${
+          currentCheckStatus === "ALL_GOOD"
+            ? "bg-green-100 text-green-700"
+            : currentCheckStatus === "PIECES_ISSUE"
+              ? "bg-red-100 text-red-700"
+              : currentCheckStatus === "WEIGHT_ISSUE"
+                ? "bg-orange-100 text-orange-700"
+                : "bg-red-100 text-red-700"
+        }`}
+      >
+        {currentCheckStatus === "ALL_GOOD"
+          ? "✓ All Good"
+          : currentCheckStatus === "PIECES_ISSUE"
+            ? "⚠ Pieces Issue"
+            : currentCheckStatus === "WEIGHT_ISSUE"
+              ? "⚠ Weight Issue"
+              : "⚠ Pieces & Weight Issue"}
+      </div>
+    </div>
+  )}
           {/* PIECES */}
           <div className="grid gap-4 md:grid-cols-3">
             <div>
@@ -928,17 +953,21 @@ const SalesStockBoxDetails: React.FC = () => {
 
           {/* WEIGHT */}
           <div className="mt-5 grid gap-4 md:grid-cols-3">
-            <div>
-              <label className="text-sm font-semibold">
-                Expected Box Weight
-              </label>
+           
+<div>
+  <label className="text-sm font-semibold">
+    Expected Box Weight
+  </label>
 
-              <input
-                disabled
-                value={`${expectedWeight.toFixed(3)} g`}
-                className="mt-1 w-full rounded-lg border bg-gray-100 p-3"
-              />
-            </div>
+  <input
+    disabled
+    value={`${expectedWeight.toFixed(3)} g`}
+    className="mt-1 w-full rounded-lg border bg-gray-100 p-3"
+  />
+
+ 
+</div>
+
 
             <div>
               <label className="text-sm font-semibold">Actual Box Weight</label>
