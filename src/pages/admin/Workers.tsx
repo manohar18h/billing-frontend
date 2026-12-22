@@ -1,3 +1,4 @@
+
 import React, { useRef, useState, useEffect } from "react";
 import {
   TextField,
@@ -126,30 +127,55 @@ const Workers: React.FC = () => {
     }));
   };
 
-  const addWorker = async () => {
-    try {
-      setFieldErrors({});
-      const token = localStorage.getItem("token");
 
-      await api.post("/admin/addWorker", worker, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
 
-      alert("Worker added successfully!");
-      await invalidate();
-      await refresh();
+const addWorker = async () => {
+  try {
+    setFieldErrors({});
 
-      handleClearFields();
-    } catch (err: any) {
-      console.error(err);
+    const token = localStorage.getItem("token");
 
-      if (err.response?.data && typeof err.response.data === "object") {
-        setFieldErrors(err.response.data);
-      } else {
-        alert(err.response?.data?.message || "Failed to add worker");
+    const payload = {
+      fullName: worker.fullName.trim(),
+      userName: worker.userName.trim(),
+      password: worker.password,
+      phnNumber: worker.phnNumber.trim(),
+      village: worker.village.trim(),
+    };
+
+    const response = await api.post(
+      "/admin/addWorker",
+      payload,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
       }
-    }
-  };
+    );
+
+    console.log("Worker created:", response.data);
+
+    alert("Worker added successfully!");
+
+    await invalidate();
+    await refresh();
+    handleClearFields();
+
+  } catch (err: any) {
+    console.error(
+      "Add Worker Error:",
+      err.response?.data || err
+    );
+
+    alert(
+      err.response?.data?.message ||
+      "Failed to add worker"
+    );
+  }
+};
+
+
 
   return (
     <div className="w-full overflow-x-hidden px-3 pb-[90px] md:px-0 md:pb-0">
