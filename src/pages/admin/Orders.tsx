@@ -139,6 +139,7 @@ const Orders: React.FC = () => {
     setIsEditing(false);
     setEditingOrderId(null);
     setIsPrefilled(false);
+    setMetalPriceAdjustment(0);
   };
 
   const [isEditing, setIsEditing] = useState(false);
@@ -183,6 +184,8 @@ const Orders: React.FC = () => {
     deliveryDate: "",
     barcodeValue: "",
   });
+
+  const [metalPriceAdjustment, setMetalPriceAdjustment] = useState(0);
 
   const [orderErrors, setOrderErrors] = useState<{ [key: string]: string }>({});
   const [exchangeErrors, setExchangeErrors] = useState<{
@@ -765,22 +768,25 @@ const calculateTotals = (
   };
 };
 
-  const getUpdatedMetalPrice = (metal: string, itemName: string) => {
-    let price = 0;
+const getUpdatedMetalPrice = (
+  metal: string,
+  itemName: string,
+  adjustment = 0
+) => {
+  let price = 0;
 
-    if (metal === "24 Gold")
-      price = Number(localStorage.getItem("Gold24Price")) || 0;
-    else if (metal === "22 Gold")
-      price = Number(localStorage.getItem("Gold22Price")) || 0;
-    else if (metal === "999 Silver")
-      price = Number(localStorage.getItem("Silver999Price")) || 0;
-    else if (metal === "995 Silver")
-      price = Number(localStorage.getItem("Silver995Price")) || 0;
+  if (metal === "24 Gold") {
+    price = Number(localStorage.getItem("Gold24Price")) || 0;
+  } else if (metal === "22 Gold") {
+    price = Number(localStorage.getItem("Gold22Price")) || 0;
+  } else if (metal === "999 Silver") {
+    price = Number(localStorage.getItem("Silver999Price")) || 0;
+  } else if (metal === "995 Silver") {
+    price = Number(localStorage.getItem("Silver995Price")) || 0;
+  }
 
-    if (metal === "24 Gold" && itemName === "Batuvu" || itemName === "Gold 24 Biscuit" ) price += 700;
-
-    return price;
-  };
+  return metal === "24 Gold" ? price + adjustment : price;
+};
 
   const handleOrderDelete = async () => {
     console.log("selectedId  :" + slectOrderId);
@@ -1857,7 +1863,10 @@ useEffect(() => {
     return !platedHiddenFields.has(key);
   })
   .map(([key, value]) => (
-    <Box key={key}>
+    <Box
+  key={key}
+  sx={key === "metalPrice" ? { position: "relative" } : {}}
+>
               {key === "metal" ? (
                 <TextField
                   select
@@ -1866,6 +1875,8 @@ useEffect(() => {
           onChange={(e) => {
   const selectedMetal = e.target.value;
   const plated = isPlatedMetal(selectedMetal);
+
+  setMetalPriceAdjustment(0);
 
   setOrder((prev) => ({
     ...prev,
@@ -2139,9 +2150,13 @@ onInputChange={(_, newInputValue) => {
   setOrder((prev) => ({
     ...prev,
     itemName: formattedValue,
-     metalPrice: isEditing
-      ? prev.metalPrice
-      : getUpdatedMetalPrice(prev.metal, formattedValue),
+    metalPrice: isEditing
+  ? prev.metalPrice
+  : getUpdatedMetalPrice(
+      prev.metal,
+      formattedValue,
+      metalPriceAdjustment
+    ),
   }));
 
   if (itemOptions.length > 0) {
@@ -2163,9 +2178,13 @@ onInputChange={(_, newInputValue) => {
     setOrder((prev) => ({
       ...prev,
       itemName: selectedValue,
-      metalPrice: isEditing
-      ? prev.metalPrice
-      : getUpdatedMetalPrice(prev.metal, selectedValue),
+     metalPrice: isEditing
+  ? prev.metalPrice
+  : getUpdatedMetalPrice(
+      prev.metal,
+      selectedValue,
+      metalPriceAdjustment
+    ),
   }));
 
     setItemDropdownOpen(false);
@@ -2198,9 +2217,71 @@ onInputChange={(_, newInputValue) => {
     />
   )}
 />
-              ) : (
-                <TextField
-                  {...thickTextFieldProps}
+             ) : (
+  <>
+  {key === "metalPrice" && order.metal === "24 Gold" && (
+  <Box
+    sx={{
+      position: "absolute",
+      top: "-38px",
+      left: 0,
+      display: "flex",
+      alignItems: "center",
+      gap: 0.4,
+      zIndex: 2,
+    }}
+  >
+    {[
+      { amount: 500, color: "#D32F2F"  },
+      { amount: 600, color:  "#1976D2"},
+      { amount: 700, color: "#ED6C02" },
+      { amount: 800, color: "#2E7D32" },
+       { amount: 1000, color: "#9a1c65" },
+    ].map(({ amount, color }) => (
+      <Button
+        key={amount}
+        size="small"
+        variant={
+          metalPriceAdjustment === amount ? "contained" : "outlined"
+        }
+        onClick={() => {
+          setMetalPriceAdjustment(amount);
+
+          setOrder((prev) => ({
+            ...prev,
+            metalPrice: getUpdatedMetalPrice(
+              prev.metal,
+              prev.itemName,
+              amount
+            ),
+          }));
+        }}
+      sx={{
+  minWidth: "54px",
+  px: 0.8,
+  py: 0.2,
+  fontSize: "13px",
+  fontWeight: 600,
+  lineHeight: 1.4,
+  color: metalPriceAdjustment === amount ? "#fff" : color,
+  backgroundColor:
+    metalPriceAdjustment === amount ? color : "#fff",
+  border: `1.2px solid ${color}`,
+  borderRadius: "16px",
+  "&:hover": {
+    backgroundColor: color,
+    color: "#fff",
+  },
+}}
+      >
+        +{amount}
+      </Button>
+    ))}
+  </Box>
+)}
+
+    <TextField
+      {...thickTextFieldProps}
                   label={
   key === "making_charges" && platedOrder
     ? "Total Item Price"
@@ -2271,14 +2352,32 @@ onInputChange={(_, newInputValue) => {
                     key === "metalPrice" ||
                     (!isEditing && isPrefilled && key !== "discount")
                   }
-                  InputProps={{
+ InputProps={{
   readOnly:
     key === "gross_weight" ||
     key === "metalPrice" ||
     key === "barcodeValue" ||
     key === "itemCode",
 }}
-                />
+
+sx={
+  key === "metalPrice"
+    ? {
+        "& .MuiInputBase-input.Mui-disabled": {
+          WebkitTextFillColor: "#333333",
+          color: "#333333",
+          fontWeight: 500,
+          fontSize: "16px",
+          opacity: 1,
+        },
+        "& .MuiInputLabel-root.Mui-disabled": {
+          color: "#333333",
+        },
+      }
+    : {}
+}
+/>
+                 </>
               )}
             </Box>
           ))}

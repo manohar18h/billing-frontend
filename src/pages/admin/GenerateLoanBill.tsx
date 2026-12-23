@@ -1,3 +1,5 @@
+
+
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import api from "@/services/api";
@@ -38,6 +40,7 @@ const GenerateLoanBill: React.FC = () => {
     gross_weight: number;
     net_weight: number;
     rate_of_interest: number;
+     bookingGoldRate?: number | null; // ADD THIS
     total_amount: number;
     paid_amount: number;
     due_amount: number;
@@ -244,6 +247,25 @@ We hope to serve you again soon!
 
 const isBookingItem = (item: LoanItem) =>
   item.itemName?.trim().toLowerCase() === "booking";
+
+const bookingItemsCount = loanData.selectedItems.filter(
+  (item) => isBookingItem(item)
+).length;
+
+const showBookingDates = bookingItemsCount > 1;
+
+const formatLoanDate = (date?: string) => {
+  if (!date) return "-";
+
+  const datePart = date.substring(0, 10);
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+    const [year, month, day] = datePart.split("-");
+    return `${day}/${month}/${year}`;
+  }
+
+  return date;
+};
 
   return (
    <div className="bg-white px-2 py-4 pb-24 text-black md:p-6">
@@ -509,15 +531,30 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
 <table className="invoice-table min-w-[760px] border border-collapse text-sm mb-6">
               <thead>
               <tr className="bg-[#B45309] text-[#F9FAFB]">
+                {showBookingDates && (
+  <th className="border px-2 py-1 text-white font-bold text-center align-middle text-xs">
+    Loan Date
+  </th>
+)}
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   Name
                 </th>
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   Metal
                 </th>
+                            <th className="border px-2 py-1 text-white font-bold text-center align-middle text-xs">
+  Metal Rate
+</th>
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   G.Wt
                 </th>
+    
+
+<th className="border px-2 py-1 text-white font-bold text-center align-middle text-xs">
+  ROI
+</th>
+
+
                {!isOnlyBookingBill && <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   N.Wt
                 </th> }
@@ -559,6 +596,12 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
           color: "#fff",
         }}
       >
+        {/* Individual loan date when multiple bookings exist */}
+{showBookingDates && (
+  <td className="border px-2 py-1 text-[#073d6a] font-bold text-center align-middle text-[12px]">
+    {formatLoanDate(item.loanDate)}
+  </td>
+)}
         <td className="border px-2 py-1 text-[#361d1d] font-bold text-center align-middle text-[14px]">
           {item.itemName}
         </td>
@@ -575,9 +618,23 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                   : item.metal}
         </td>
 
+        {/* Metal rate per gram */}
+<td className="border px-2 py-1 text-[#073d6a] font-bold text-center align-middle text-[13px]">
+  {item.bookingGoldRate != null
+    ? `₹${Number(item.bookingGoldRate).toLocaleString("en-IN")}`
+    : "-"}
+</td>
+
         <td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
           {item.gross_weight}
         </td>
+
+        {/* Rate of interest */}
+<td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
+  {item.rate_of_interest != null
+    ? `${item.rate_of_interest}%`
+    : "-"}
+</td>
 
         {!isOnlyBookingBill && (
           <td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">

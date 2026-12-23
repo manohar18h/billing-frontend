@@ -1140,6 +1140,17 @@ const offerCouponDiscount = React.useMemo(() => {
 
   if (!bill) return <p className="p-6">Loading Bill Summary...</p>;
 
+ 
+const totalQty = (bill.selectedOrders || []).filter((order) => {
+  const status = String(order.deliveryStatus || "")
+    .trim()
+    .toLowerCase();
+
+  return status !== "exchange" &&
+         status !== "canceled" &&
+         status !== "cancelled";
+}).length;
+
 
   const showDeliveredStamp =
   Boolean(bill.deliveredDate) &&
@@ -1705,6 +1716,8 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                         ? "Gold Coated"
                         : item.metal === "Silver Plated"
                           ? "Silver Coated"
+                          : item.metal === "995 Silver"
+                        ? "Swastik 999"
                           : item.metal === "999 Silver"
                             ? "Kamal 999"
                             : item.metal}
@@ -1930,9 +1943,29 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
   </div>
 
 
-         <div className="shrink-0 p-4 rounded-3xl border border-orange-900 mr-10">
-            <table className="text-sm w-64 table-fixed">
+        <div
+  className={`shrink-0 ${
+    totalQty >= 2 && Number(bill.billDiscountAmount || 0) > 0
+      ? "p-3"
+      : "p-4"
+  } rounded-3xl border border-orange-900 mr-10`}
+>
+  <table
+    className={`text-sm ${
+      totalQty >= 2 && Number(bill.billDiscountAmount || 0) > 0
+        ? "w-60"
+        : "w-64"
+    } table-fixed`}
+  >
               <tbody>
+                <tr>
+  <td className="px-3 py-2 text-black font-bold text-[15px]">
+    Total Qty :
+  </td>
+ <td className="text-right font-bold px-3 py-2 text-black text-[15px]">
+  {totalQty}
+</td>
+</tr>
                 <tr>
                   <td className="px-3 py-2 text-black  font-bold text-[15px]">
                     Bill Total :
@@ -1951,16 +1984,18 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
   : "0"
 }                  </td>
                 </tr>
-                <tr>
-                  <td className="px-3 py-2 text-black  font-bold text-[15px]">
-                    Discount :
-                  </td>
-                  <td className="text-right px-3 py-2 font-bold  text-[#93094e] text-[15px]">
-{Number(bill.billDiscountAmount || 0) > 0
-  ? `-₹${Math.round(Number(bill.billDiscountAmount)).toLocaleString("en-IN")}`
-  : "0"
-}                  </td>
-                </tr>
+               {Number(bill.billDiscountAmount || 0) > 0 && (
+  <tr>
+    <td className="px-3 py-2 text-black font-bold text-[15px]">
+      Discount :
+    </td>
+    <td className="text-right px-3 py-2 font-bold text-[#93094e] text-[15px]">
+      -₹{Math.round(
+        Number(bill.billDiscountAmount)
+      ).toLocaleString("en-IN")}
+    </td>
+  </tr>
+)}
                 <tr>
                   <td className="px-3 py-2 text-black  font-bold text-[15px]">
                     Total Paid :
