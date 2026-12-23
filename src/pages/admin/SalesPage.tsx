@@ -710,17 +710,16 @@ const handleDeleteStockBox = async (
   if (!confirmDelete) return;
 
   try {
-  await api.delete(
-  `/admin/stock-box/delete/${box.stockBoxId}`,
-  {
-    data: {
-      password: password,
-    },
-    headers: token
-      ? { Authorization: `Bearer ${token}` }
-      : undefined,
-  }
-);
+ await api.request({
+  method: "DELETE",
+  url: `/admin/stock-box/delete/${box.stockBoxId}`,
+  data: {
+    password: password,
+  },
+  headers: token
+    ? { Authorization: `Bearer ${token}` }
+    : undefined,
+});
 
     await fetchStockBoxes();
 

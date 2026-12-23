@@ -50,7 +50,7 @@ const GenerateLoanBill: React.FC = () => {
     deliveryStatus: string;
     loanTotalAmtHistories: LoanTotalAmtHistory[];
     version: number;
-    [key: string]: string | number | number[] | null | LoanTotalAmtHistory[];
+    [key: string]: string | number | number[] | null | undefined | LoanTotalAmtHistory[];
   }
 
   interface LoanBill {
