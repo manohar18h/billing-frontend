@@ -24,6 +24,7 @@ import { toast } from "react-toastify";
 import { useLocation } from "react-router-dom";
 import api from "@/services/api";
 import debounce from "lodash/debounce";
+import { getRoutePrefix } from "@/utils/routePrefix";
 
 
 
@@ -35,6 +36,7 @@ interface VillageCustomer {
 
 
 const SearchAddCustomer: React.FC = () => {
+  const routePrefix = getRoutePrefix();
   const [searchQuery, setSearchQuery] = useState("");
   const [searchType, setSearchType] = useState("");
   const navigate = useNavigate();
@@ -218,11 +220,11 @@ const [savingCustomer, setSavingCustomer] = useState(false);
     if (searchType === "Bill Number") {
       localStorage.removeItem("billNumber");
       localStorage.setItem("billNumber", "HJ-" + trimmedQuery);
-      navigate("/admin/bill-details");
+      navigate(`${routePrefix}/bill-details`);
     } else if (searchType === "Phone Number") {
       localStorage.removeItem("bill-phnNumber");
       localStorage.setItem("bill-phnNumber", trimmedQuery);
-      navigate("/admin/bill-Data");
+     navigate(`${routePrefix}/bill-Data`);
     } else if (searchType === "Village") {
       try {
         const token = localStorage.getItem("token");
@@ -286,7 +288,7 @@ const handleOpenExistingCustomer = () => {
 
   localStorage.setItem("bill-phnNumber", phoneNumber);
 
-  navigate("/admin/bill-Data", {
+  navigate(`${routePrefix}/bill-Data`, {
     replace: true,
   });
 };
@@ -307,7 +309,7 @@ const handleViewVillageCustomer = (phoneNumber: string) => {
 
   localStorage.setItem("bill-phnNumber", phone);
 
-  navigate("/admin/bill-Data");
+  navigate(`${routePrefix}/bill-Data`);
 };
 
 
@@ -442,7 +444,7 @@ const handleAddCustomer = async () => {
       "Customer created successfully.",
     );
 
-    navigate("/admin/bill-Data", {
+    navigate(`${routePrefix}/bill-Data`, {
       replace: true,
     });
   } catch (error: any) {
@@ -592,9 +594,11 @@ const handleAddCustomer = async () => {
               <MenuItem value="Bill Number">Bill Number</MenuItem>
               <MenuItem value="Phone Number">Phone Number</MenuItem>
               <MenuItem value="Village">Village</MenuItem>
-              <MenuItem value="Delete Phone Number">
-                Delete Phone Number
-              </MenuItem>
+              {!window.location.pathname.startsWith("/sales") && (
+  <MenuItem value="Delete Phone Number">
+    Delete Phone Number
+  </MenuItem>
+)}
             </TextField>
             {searchType === "Village" ? (
               <Autocomplete

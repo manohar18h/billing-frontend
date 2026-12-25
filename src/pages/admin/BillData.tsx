@@ -1,3 +1,4 @@
+
 import React, {
   useEffect,
   useRef,
@@ -17,7 +18,7 @@ import api from "@/services/api"; // ← import your api.ts
 import EditIcon from "@mui/icons-material/Edit";
 import SearchIcon from "@mui/icons-material/Search";
 import debounce from "lodash/debounce";
-
+import { getRoutePrefix } from "@/utils/routePrefix";
 import {
   RecaptchaVerifier,
   signInWithPhoneNumber,
@@ -102,6 +103,7 @@ interface Billing {
 }
 
 const BillData: React.FC = () => {
+  const routePrefix = getRoutePrefix();
   const navigate = useNavigate();
 
 const [customer, setCustomer] =
@@ -858,7 +860,7 @@ const getStatusClass = (status: any) => {
 };
 
   const handleBackClick = () => {
-    navigate("/admin/customers");
+    navigate(`${routePrefix}/customers`);
   };
 
   const fetchVillages = debounce(async (query: string) => {
@@ -1052,7 +1054,7 @@ useEffect(() => {
       localStorage.getItem("bill-phnNumber");
 
     if (!phoneNumber) {
-      navigate("/admin/customers", {
+      navigate(`${routePrefix}/customers`, {
         replace: true,
         state: {
           errorMessage: "Phone number is missing.",
@@ -1108,7 +1110,7 @@ setBillingData(validBills);
         error,
       );
 
-      navigate("/admin/customers", {
+      navigate(`${routePrefix}/customers`, {
         replace: true,
         state: {
           errorMessage:
@@ -1244,7 +1246,7 @@ const getCompletedMonths = (item: any) => {
     JSON.stringify([]),
   );
 
-  navigate("/admin/orders", {
+ navigate(`${routePrefix}/orders`, {
     replace: true,
     state: {
       fromCustomerDetails: true,
@@ -2215,7 +2217,7 @@ const handleSchemeTabClick = (
         </div>
       </div>
 
-{schemeDashboard && (
+{schemeDashboard && routePrefix !== "/sales" && (
   <div className="mt-10 flex flex-col items-center justify-center px-3">
     <div className="w-full max-w-6xl overflow-hidden rounded-[34px] border border-[#f5c542]/40 bg-[#111] shadow-2xl">
 
@@ -3998,7 +4000,7 @@ const handleSchemeTabClick = (
                         }}
                         onClick={() => {
                           localStorage.setItem("billNumber", bill.billNumber);
-                          navigate("/admin/bill-details");
+                         navigate(`${routePrefix}/bill-details`);
                         }}
                       >
                         <VisibilityIcon fontSize="medium" />

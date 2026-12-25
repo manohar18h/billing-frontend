@@ -5,8 +5,10 @@ import api from "@/services/api";
 import hjlogoo from "../../assets/hjlogoo.png";
 import ashadamOffer from "../../assets/ashadamoffer.jpeg"
 import DeliveredStamp from "@/components/DeliveredStamp";
+import { getRoutePrefix } from "@/utils/routePrefix";
 
 const GenerateBill: React.FC = () => {
+  const routePrefix = getRoutePrefix();
   const printRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const selectedOrders = location.state?.selectedOrders || [];
@@ -27,6 +29,13 @@ const GenerateBill: React.FC = () => {
   const [selectedCoupon, setSelectedCoupon] = useState("");
   const [schemeCouponData, setSchemeCouponData] =
   useState<any>(null);
+
+const [extraMakingChargesLoading, setExtraMakingChargesLoading] =
+  useState(false);
+
+
+
+
 
 const [schemeCouponsLoading, setSchemeCouponsLoading] =
   useState(false);
@@ -184,6 +193,8 @@ const [billSchemeSummary, setBillSchemeSummary] =
     selectedOrderIds: string;
     billingDate: string;
     orderDate: string;
+
+    extraMakingCharges?: number;
 
      schemeCouponType?: string | null;
 
@@ -665,6 +676,57 @@ useEffect(() => {
 ]);
 
 
+const handleAddExtraMakingCharges = async (item: Order) => {
+  if (!bill?.billNumber || !item.orderId) return;
+
+  const input = window.prompt(
+    `Enter extra making charges for this item (₹):`
+  );
+
+  if (input === null) return;
+
+  const amount = Number(input.trim());
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    alert("Please enter a valid amount greater than zero.");
+    return;
+  }
+
+  try {
+    setExtraMakingChargesLoading(true);
+
+    const response = await api.put<Bill>(
+      `/admin/sales-extra-making-charges/${encodeURIComponent(
+        bill.billNumber
+      )}/${item.orderId}`,
+      { amount },
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      }
+    );
+
+    setBill(response.data);
+
+    alert("Extra making charges added successfully.");
+  } catch (error: any) {
+    console.error(
+      "Failed to add extra making charges:",
+      error?.response?.data || error
+    );
+
+    alert(
+      error?.response?.data?.message ||
+      error?.response?.data ||
+      "Failed to add extra making charges."
+    );
+  } finally {
+    setExtraMakingChargesLoading(false);
+  }
+};
+
 
   // Updated copyWhatsAppMessage function
   const copyWhatsAppMessage = () => {
@@ -905,53 +967,68 @@ await loadSchemeCoupons();
   };
 
   useEffect(() => {
-    if (selectedOrders.length === 0) return;
+  if (selectedOrders.length === 0) return;
 
-    const fetchBillSummary = async () => {
-      const checkEdit = localStorage.getItem("checkEditBill");
+  const fetchBillSummary = async () => {
+    const checkEdit = localStorage.getItem("checkEditBill");
 
-      try {
-        console.log("checkEditBill : ", checkEdit);
-        if (checkEdit === "YesEdit" && billNumber) {
-          console.log("Updating existing bill with billNumber:", billNumber);
-
-          const res = await api.put<Bill>(
-            `/admin/bill-updateData/${billNumber}`,
-            { orderId: selectedOrders },
-            {
-              headers: {
-                Authorization: `Bearer ${token}`,
-                "Content-Type": "application/json",
-              },
+    try {
+      // SALES: View existing bill without updating it
+      if (routePrefix === "/sales" && billNumber) {
+        const res = await api.get<Bill>(
+          `/admin/getDataByBillNumber/${billNumber}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
             },
-          );
+          }
+        );
 
-          setBill(res.data);
-          SetMsgTitle(`Your order updated Successfully`);
-        } else {
-          console.log("Creating new bill...");
-
-          const response = await api.post<Bill>(
-            "/admin/bill-summary",
-            { orderId: selectedOrders },
-            {
-              headers: {
-                Authorization: `Bearer ${token}`,
-                "Content-Type": "application/json",
-              },
-            },
-          );
-
-          setBill(response.data);
-          SetMsgTitle(`Your order placed Successfully`);
-        }
-      } catch (error) {
-        console.error("Error fetching bill summary/update:", error);
+        setBill(res.data);
+        SetMsgTitle("Your order details");
+        return;
       }
-    };
 
-    fetchBillSummary();
-  }, [selectedOrders, token]);
+      // ADMIN: Existing bill update
+      if (checkEdit === "YesEdit" && billNumber) {
+        const res = await api.put<Bill>(
+          `/admin/bill-updateData/${billNumber}`,
+          { orderId: selectedOrders },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+
+        setBill(res.data);
+        SetMsgTitle("Your order updated Successfully");
+      } else {
+        // New bill creation
+        const response = await api.post<Bill>(
+          "/admin/bill-summary",
+          { orderId: selectedOrders },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+
+        setBill(response.data);
+        SetMsgTitle("Your order placed Successfully");
+      }
+    } catch (error: any) {
+      console.error("Error fetching bill summary/update:", error);
+      console.error("API status:", error?.response?.status);
+      console.error("API response:", error?.response?.data);
+    }
+  };
+
+  fetchBillSummary();
+}, [selectedOrders, token, routePrefix, billNumber]);
 
   function getNumericField(item: Order, field: keyof Order): number | null {
     return (item[field] as number | null) ?? null;
@@ -1758,9 +1835,26 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                   <td className="border text-[#51016c] font-bold text-center align-middle">
                      {Number(item.wastage || 0)}%
                   </td>
-                  <td className="border text-[#965205] font-bold text-center align-middle">
-                    {item.making_charges}
-                  </td>
+      <td className="border text-[#965205] font-bold text-center align-middle">
+  <div className="flex items-center justify-center gap-2">
+    <span>
+      ₹{Number(item.making_charges || 0).toFixed(2)}
+    </span>
+
+    {routePrefix === "/sales" &&
+      item.deliveryStatus?.toLowerCase() !== "canceled" && (
+        <button
+          type="button"
+          onClick={() => handleAddExtraMakingCharges(item)}
+          disabled={extraMakingChargesLoading}
+          className="print:hidden flex h-6 w-6 items-center justify-center rounded-full bg-green-600 text-white font-bold hover:bg-green-700 disabled:opacity-50"
+          title="Add extra making charges to this item"
+        >
+          +
+        </button>
+      )}
+  </div>
+</td>
                   <td className="border text-[#00479f] font-bold text-center align-middle">
                     ₹{Math.round(Number(item.total_item_amount || 0))}
                   </td>
@@ -1834,6 +1928,7 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                     </tr>
                   )) || [],
               )}
+
             </tbody>
          </table>
   </div>
@@ -2058,6 +2153,19 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
             Payment Summary
           </h3>
 
+
+{(routePrefix === "/sales" || routePrefix === "/admin") && (
+  <div className="mb-4 rounded-xl border border-orange-300 bg-gradient-to-r from-orange-50 via-amber-50 to-yellow-100 p-4 shadow-sm">
+    <p className="text-sm font-semibold text-[#9a4b08]">
+      Added Extra Making Charges
+    </p>
+
+    <p className="mt-1 text-xl font-extrabold text-[#b45309]">
+      ₹{Number(bill?.extraMakingCharges ?? 0).toFixed(2)}
+    </p>
+  </div>
+)}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             <div className="bg-white rounded-xl p-3 border">
               <div className="text-gray-600">Total Amount</div>
@@ -2083,25 +2191,27 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
               </div>
             </div>
 
-            <div className="flex justify-end gap-3 mt-4 print:hidden">
-              <button
-               onClick={() => {
-  setSelectedCoupon("");
-  setDiscountAmount("");
-  setDiscountDialogOpen(true);
-}}
-                className="bg-orange-600 text-white px-4 py-2 rounded-lg hover:bg-orange-700"
-              >
-                Add Discount
-              </button>
+          {routePrefix !== "/sales" && (
+  <div className="flex justify-end gap-3 mt-4 print:hidden">
+    <button
+      onClick={() => {
+        setSelectedCoupon("");
+        setDiscountAmount("");
+        setDiscountDialogOpen(true);
+      }}
+      className="bg-orange-600 text-white px-4 py-2 rounded-lg hover:bg-orange-700"
+    >
+      Add Discount
+    </button>
 
-              <button
-                onClick={handleEditBillOrders}
-                className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-              >
-                Edit
-              </button>
-            </div>
+    <button
+      onClick={handleEditBillOrders}
+      className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+    >
+      Edit
+    </button>
+  </div>
+)}
 
             <div className="bg-white rounded-xl p-3 border sm:col-span-2">
               <div className="text-gray-600">Total Due</div>
@@ -2111,16 +2221,16 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
             </div>
           </div>
 
-          {bill.billDueAmount !== 0 && (
-            <div className="mt-4 text-right">
-              <button
-                onClick={() => setPayDialogOpen(true)}
-                className="bg-green-600 text-white px-5 py-2 rounded-lg hover:bg-green-700"
-              >
-                Pay
-              </button>
-            </div>
-          )}
+       {routePrefix !== "/sales" && bill.billDueAmount !== 0 && (
+  <div className="mt-4 text-right">
+    <button
+      onClick={() => setPayDialogOpen(true)}
+      className="bg-green-600 text-white px-5 py-2 rounded-lg hover:bg-green-700"
+    >
+      Pay
+    </button>
+  </div>
+)}
         </div>
       </div>
 

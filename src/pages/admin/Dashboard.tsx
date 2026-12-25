@@ -7,6 +7,7 @@ import "../../App.css";
 import LiveMetalStock from "@/components/LiveMetalStock";
 import StockDataIssues from "@/components/StockDataIssues";
 import StockMetalGraphs from "@/components/StockMetalGraphs";
+import SalesLoginApprovals from "@/components/SalesLoginApprovals";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -4314,6 +4315,8 @@ const Dashboard: React.FC = () => {
 
   return (
     <div className="mt-4 space-y-4 px-1 md:mt-6 md:space-y-6 md:px-0">
+        {/* SALES LOGIN APPROVALS */}
+    <SalesLoginApprovals />
       {/* KPI row (first tile = Metal Prices) */}
       {/* ROW 1 — MAIN KPI CARDS */}
 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

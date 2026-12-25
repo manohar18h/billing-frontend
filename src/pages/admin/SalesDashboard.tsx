@@ -163,6 +163,21 @@ const totalRemaining =
         </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <Paper
+  onClick={() => navigate("/sales/customers")}
+  className="cursor-pointer p-6 rounded-3xl hover:shadow-xl transition border border-blue-200"
+>
+  <div className="text-4xl mb-3">👥</div>
+
+  <Typography variant="h6" fontWeight={800}>
+    Customers
+  </Typography>
+
+  <p className="text-sm text-gray-500 mt-1">
+    Search customers, create new customers,
+    view billing history and scheme wallets.
+  </p>
+</Paper>
   <Paper onClick={() => navigate("/sales/products")} className="cursor-pointer p-6 rounded-3xl hover:shadow-xl transition">
     <div className="text-4xl mb-3">📦</div>
     <Typography variant="h6" fontWeight={800}>Products</Typography>

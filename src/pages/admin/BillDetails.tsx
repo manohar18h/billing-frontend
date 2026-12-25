@@ -25,7 +25,7 @@ import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import { Box } from "@mui/system";
-
+import { getRoutePrefix } from "@/utils/routePrefix";
 interface selectedOrders {
   orderId: number;
   orderDate: string;
@@ -72,6 +72,7 @@ interface Worker {
 }
 
 const BillDetails: React.FC = () => {
+  const routePrefix = getRoutePrefix();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -134,7 +135,7 @@ const BillDetails: React.FC = () => {
 
       // ✅ check if no valid data
       if (!customerData || !customerData.customerId) {
-        navigate("/admin/customers", {
+       navigate(`${routePrefix}/customers`, {
           replace: true,
           state: {
             errorMessage: `No data found for Bill Number: ${billNumber}`,
@@ -158,7 +159,7 @@ const BillDetails: React.FC = () => {
       );
     } catch (err) {
       console.error("Error fetching bill details:", err);
-      navigate("/admin/customers", {
+      navigate(`${routePrefix}/customers`,  {
         replace: true,
         state: {
           errorMessage: `No data found for Bill Number: ${billNumber}`,
@@ -201,11 +202,15 @@ const BillDetails: React.FC = () => {
     navigate(location.pathname, { replace: true });
     const shouldPush = !sessionStorage.getItem("preventPushBack");
     if (shouldPush) {
-      window.history.pushState(null, "", "/admin/customers");
+      window.history.pushState(
+  null,
+  "",
+  `${routePrefix}/customers`
+);
       sessionStorage.setItem("preventPushBack", "true");
     }
     const handlePopState = () =>
-      navigate("/admin/customers", { replace: true });
+      navigate(`${routePrefix}/customers`, { replace: true });
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
@@ -217,7 +222,7 @@ const BillDetails: React.FC = () => {
     sessionStorage.setItem("from", "BillDetails");
 
     // Navigate to order details
-    navigate(`/admin/order-details/${orderId}`, {
+    navigate(`${routePrefix}/order-details/${orderId}`, {
       replace: true,
       state: { from: "BillDetails" },
     });
@@ -231,10 +236,9 @@ const BillDetails: React.FC = () => {
       "returnToAllBillingOrders",
       "true",
     );
-
-    navigate("/admin/billing-orders");
+    navigate(`${routePrefix}/billing-orders`);
   } else {
-    navigate("/admin/bill-Data");
+    navigate(`${routePrefix}/bill-Data`);
   }
 };
 
@@ -289,26 +293,7 @@ const BillDetails: React.FC = () => {
     }
   };
 
-  // const handleEditOrder = (orderId: number) => {
-  //   localStorage.removeItem("editBillFromBillDetails");
-  //   if (!orderId) {
-  //     console.error("❌ editingOrderId is missing before navigation");
-  //     return;
-  //   }
 
-  //   console.log("✅ Navigating to Orders page with orderId:", orderId);
-
-  //   localStorage.setItem("editBillFromBillDetails", "editBill");
-
-  //   navigate(`/admin/orders/`, {
-  //     replace: true,
-  //     state: {
-  //       fromBillDetails: true,
-  //       customerId: customer?.customerId,
-  //       orderId: orderId, // pass orderId directly
-  //     },
-  //   });
-  // };
 
   const [assignWorkDialogOpen, setAssignWorkDialogOpen] = useState(false);
   const [workerNameInput, setWorkerNameInput] = useState("");
@@ -398,7 +383,7 @@ const BillDetails: React.FC = () => {
 
                   localStorage.setItem("checkEditBill", "YesEdit");
 
-                  navigate("/admin/generate-bill", {
+                 navigate(`${routePrefix}/generate-bill`, {
                     replace: true,
                     state: {
                       selectedOrders: orders.map((order) => order.orderId),
@@ -559,11 +544,13 @@ const BillDetails: React.FC = () => {
                         Total
                       </div>
                     </th>
-                    <th className="border px-3 py-2 text-center">
-                      <div className="flex justify-center items-center">
-                        Worker
-                      </div>
-                    </th>
+                   {routePrefix !== "/sales" && (
+  <th className="border px-3 py-2 text-center">
+    <div className="flex justify-center items-center">
+      Worker
+    </div>
+  </th>
+)}
                     <th className="border px-3 py-2 text-center">
                       <div className="flex justify-center items-center">
                         Wrk.A
@@ -574,16 +561,14 @@ const BillDetails: React.FC = () => {
                         View
                       </div>
                     </th>
-                    {/* <th className="border px-3 py-2 text-center">
-                      <div className="flex justify-center items-center">
-                        Edit
-                      </div>
-                    </th> */}
-                    <th className="border px-3 py-2 text-center">
-                      <div className="flex justify-center items-center">
-                        Cancel
-                      </div>
-                    </th>
+                  
+                    {routePrefix !== "/sales" && (
+  <th className="border px-3 py-2 text-center">
+    <div className="flex justify-center items-center">
+      Cancel
+    </div>
+  </th>
+)}
                     <th className="border px-3 py-2 text-center">
                       <div className="flex justify-center items-center">
                         Status
@@ -620,29 +605,31 @@ const BillDetails: React.FC = () => {
                         {order.total_item_amount.toFixed(2)}
                       </TableCell>
 
-                      <TableCell className={`border px-3 py-2 `}>
-                        {order.workerPay ? (
-                          order.workerPay.fullName
-                        ) : (
-                          <IconButton
-                            size="medium"
-                            sx={{
-                              color: "#9C27B0",
-                              "&:hover": { backgroundColor: "#E0E0E0" },
-                              borderRadius: "50%", // ✅ ensures round hover effect
-                            }}
-                            onClick={() => {
-                              setAssignOrderId(order.orderId);
-                              setSelectedWorkerId("");
-                              setWorkerPayAmount("");
-                              setWorkerPayWastage("");
-                              setAssignDialogOpen(true);
-                            }}
-                          >
-                            <PersonAddIcon fontSize="medium" />
-                          </IconButton>
-                        )}
-                      </TableCell>
+                     {routePrefix !== "/sales" && (
+  <TableCell className="border px-3 py-2">
+    {order.workerPay ? (
+      order.workerPay.fullName
+    ) : (
+      <IconButton
+        size="medium"
+        sx={{
+          color: "#9C27B0",
+          "&:hover": { backgroundColor: "#E0E0E0" },
+          borderRadius: "50%",
+        }}
+        onClick={() => {
+          setAssignOrderId(order.orderId);
+          setSelectedWorkerId("");
+          setWorkerPayAmount("");
+          setWorkerPayWastage("");
+          setAssignDialogOpen(true);
+        }}
+      >
+        <PersonAddIcon fontSize="medium" />
+      </IconButton>
+    )}
+  </TableCell>
+)}
 
                       <TableCell className="border px-3 py-2">
                         <div
@@ -724,22 +711,24 @@ const BillDetails: React.FC = () => {
                           </IconButton>
                         )}
                       </TableCell> */}
-                      <TableCell className={`border px-3 py-2 `}>
-                        {order.deliveryStatus === "Canceled" ? (
-                          <CheckCircleIcon color="success" />
-                        ) : (
-                          <IconButton
-                            size="small"
-                            sx={{
-                              color: "#A0522D",
-                              "&:hover": { backgroundColor: "#E0E0E0" },
-                            }}
-                            onClick={() => handleClickOrderOpen(order.orderId)}
-                          >
-                            <DeleteIcon />
-                          </IconButton>
-                        )}
-                      </TableCell>
+                     {routePrefix !== "/sales" && (
+  <TableCell className="border px-3 py-2">
+    {order.deliveryStatus === "Canceled" ? (
+      <CheckCircleIcon color="success" />
+    ) : (
+      <IconButton
+        size="small"
+        sx={{
+          color: "#A0522D",
+          "&:hover": { backgroundColor: "#E0E0E0" },
+        }}
+        onClick={() => handleClickOrderOpen(order.orderId)}
+      >
+        <DeleteIcon />
+      </IconButton>
+    )}
+  </TableCell>
+)}
                       <TableCell
                         className={`border px-3 py-2 `}
                         sx={{

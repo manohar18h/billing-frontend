@@ -4,8 +4,11 @@ import { useNavigate } from "react-router-dom"; // ← import this
 import api from "@/services/api"; // ← import your api.ts
 
 interface LoginResponse {
-  token: string;
-  role: string;
+  token?: string;
+  role?: string;
+  status?: string;
+  requestKey?: string;
+  message?: string;
 }
 
 const LoginScreen: React.FC = () => {
@@ -18,35 +21,54 @@ const LoginScreen: React.FC = () => {
     const payload = { username, password };
 
     try {
-      const response = await api.post<LoginResponse>("/auth/login", payload);
-      const data = response.data;
+    const response = await api.post<LoginResponse>(
+  "/auth/login",
+  payload
+);
 
-      localStorage.removeItem("token");
-      localStorage.removeItem("role");
+const data = response.data;
 
-      // Save token & role to localStorage
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("role", data.role);
 
-      // Redirect based on role returned by backend
-     if (data.role === "SALES") {
-  navigate("/sales", { replace: true });
-} else if (data.role === "WORKER") {
-  navigate("/worker", { replace: true });
-} else if (data.role === "ADMIN") {
-  navigate("/admin", { replace: true });
-} else {
-  alert("Unknown role, please contact support.");
+
+if (data.status === "PENDING_APPROVAL" && data.requestKey) {
+  navigate("/sales-login-waiting", {
+    replace: true,
+    state: {
+      requestKey: data.requestKey,
+    },
+  });
+
+  return;
 }
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        console.error("Login error:", error.message);
-        alert(`Login failed: ${error.message}`);
-      } else {
-        console.error("Login error:", error);
-        alert("Login failed! Unknown error occurred.");
-      }
-    }
+
+// Existing ADMIN / CUSTOMER / WORKER login
+if (data.token && data.role) {
+  localStorage.setItem("token", data.token);
+  localStorage.setItem("role", data.role);
+
+  if (data.role === "SALES") {
+    navigate("/sales", { replace: true });
+  } else if (data.role === "WORKER") {
+    navigate("/worker", { replace: true });
+  } else if (data.role === "ADMIN") {
+    navigate("/admin", { replace: true });
+  } else if (data.role === "CUSTOMER") {
+    navigate("/customer", { replace: true });
+  }
+
+  return;
+}
+
+alert(data.message || "Login could not be completed.");
+
+   } catch (error: any) {
+  console.error("Login error:", error);
+
+  alert(
+    error?.response?.data?.message ||
+    "Login failed. Please check your credentials."
+  );
+}
   };
 
   return (

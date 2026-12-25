@@ -1,3 +1,5 @@
+
+
 import React, { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import api from "@/services/api";
@@ -113,8 +115,12 @@ const OrderDetails: React.FC = () => {
     deliveryDate: string | null;
   }
 
-  const location = useLocation();
-  const navigate = useNavigate();
+const location = useLocation();
+const navigate = useNavigate();
+
+const routePrefix = location.pathname.startsWith("/sales")
+  ? "/sales"
+  : "/admin";
 
   const { orderId } = useParams<{ orderId: string }>();
   const numericOrderId = Number(orderId); // convert to number
@@ -214,39 +220,41 @@ const OrderDetails: React.FC = () => {
   return (
     <div className="min-h-screen bg-[#f5f5f5] p-3 pb-[90px] dark:bg-[#1a1b1f] md:flex md:items-center md:justify-center md:p-8 md:pb-8">
 <div className="relative w-full rounded-2xl bg-gradient-to-r from-[#0f172a] via-[#1e1b4b] to-[#3b0764] p-4 text-white shadow-2xl md:max-w-6xl md:rounded-3xl md:p-10">
-          {/* Close button */}
-        <button
-          onClick={() => {
-            const from = sessionStorage.getItem("from");
+        {/* Close button */}
+<button
+ onClick={() => {
+  const from = location.state?.from;
 
-            if (customer && orders && from === "CustomerDetails") {
-              navigate("/admin/customer-details", {
-                state: { customer, orders },
-              });
-            } else if (customerId) {
-              navigate("/admin/orders", {
-                state: { showOrdersList: true, customerId },
-              });
-            } else if (from === "BillDetails") {
-              const stored = sessionStorage.getItem("ordersState");
-              const parsed = stored ? JSON.parse(stored) : null;
-              const restoredOrders = parsed?.orders || [];
+  if (from === "orders") {
+    const stored = sessionStorage.getItem("ordersState");
+    const parsed = stored ? JSON.parse(stored) : null;
 
-              navigate("/admin/bill-details", {
-                state: {
-                  showOrdersList: true,
-                  customerId,
-                  orders: restoredOrders,
-                },
-              });
-            } else {
-              navigate("/admin");
-            }
-          }}
-className="absolute right-3 top-3 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 px-3 py-1 text-xs text-white hover:opacity-90 md:right-5 md:top-5 md:px-4 md:text-sm"
-        >
-          ✕ Close
-        </button>
+    navigate(`${routePrefix}/orders`, {
+      replace: true,
+      state: {
+        showOrdersList: true,
+        customerId,
+        orders: parsed?.ordersList || [],
+      },
+    });
+  } else if (from === "BillDetails") {
+    const stored = sessionStorage.getItem("ordersState");
+    const parsed = stored ? JSON.parse(stored) : null;
+
+    navigate(`${routePrefix}/bill-details`, {
+      replace: true,
+      state: {
+        orders: parsed?.orders || [],
+      },
+    });
+  } else {
+    navigate(`${routePrefix}/orders`, { replace: true });
+  }
+}}
+  className="absolute right-3 top-3 rounded-lg bg-gradient-to-r from-purple-500 to-pink-500 px-3 py-1 text-xs text-white hover:opacity-90 md:right-5 md:top-5 md:px-4 md:text-sm"
+>
+  ✕ Close
+</button>
 
         {/* Title */}
       <h1 className="mb-6 pr-20 bg-gradient-to-r from-purple-400 to-pink-400 bg-clip-text text-2xl font-extrabold text-transparent md:mb-8 md:pr-0 md:text-3xl">

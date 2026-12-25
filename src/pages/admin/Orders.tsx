@@ -1,4 +1,4 @@
-// Updated order.tsx
+
 import React, { useState, useRef, useEffect } from "react";
 import {
   TextField,
@@ -197,6 +197,9 @@ const Orders: React.FC = () => {
 const [cameraError, setCameraError] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
+  const routePrefix = location.pathname.startsWith("/sales")
+  ? "/sales"
+  : "/admin";
   const showOrdersList = location.state?.showOrdersList || false;
   const fromCustomer = location.state?.fromCustomer || false;
   const fromCustomerDetails = location.state?.fromCustomerDetails || false;
@@ -217,6 +220,79 @@ const [cameraError, setCameraError] = useState("");
   console.log("📦 Received numericOrderId from navigation:", numericOrderId);
 
   const token = localStorage.getItem("token");
+
+// Fetch metal rates for both ADMIN and SALES users
+useEffect(() => {
+  const fetchMetalRates = async () => {
+    const currentToken = localStorage.getItem("token");
+
+    if (!currentToken) {
+      console.error("Metal rates: JWT token not found");
+      return;
+    }
+
+    try {
+     const response = await api.get<{
+  gold24Rate: number;
+  gold22Rate: number;
+  silver999Rate: number;
+  silver995Rate: number;
+}>("/admin/getRates", {
+  headers: {
+    Authorization: `Bearer ${currentToken}`,
+  },
+});
+
+const {
+  gold24Rate,
+  gold22Rate,
+  silver999Rate,
+  silver995Rate,
+} = response.data;
+
+      // Save rates in the current user's browser
+      localStorage.setItem("Gold24Price", String(gold24Rate ?? 0));
+      localStorage.setItem("Gold22Price", String(gold22Rate ?? 0));
+      localStorage.setItem("Silver999Price", String(silver999Rate ?? 0));
+      localStorage.setItem("Silver995Price", String(silver995Rate ?? 0));
+
+      // Update price if a metal is already selected
+      setOrder((prev) => {
+        let price = 0;
+
+        switch (prev.metal) {
+          case "24 Gold":
+            price = Number(gold24Rate) || 0;
+            break;
+          case "22 Gold":
+            price = Number(gold22Rate) || 0;
+            break;
+          case "999 Silver":
+            price = Number(silver999Rate) || 0;
+            break;
+          case "995 Silver":
+            price = Number(silver995Rate) || 0;
+            break;
+        }
+
+        return {
+          ...prev,
+          metalPrice: isPlatedMetal(prev.metal) ? 0 : price,
+        };
+      });
+
+      console.log("Sales metal rates loaded:", response.data);
+    } catch (error: any) {
+      console.error(
+        "Failed to fetch metal rates:",
+        error.response?.data || error
+      );
+    }
+  };
+
+  fetchMetalRates();
+}, []);
+
 
   const [itemOptions, setItemOptions] = useState<string[]>([]);
   const [itemInputValue, setItemInputValue] = useState("");
@@ -576,7 +652,7 @@ const recalculatedOrder = {
       JSON.stringify({ ordersList, exchangeList }),
     );
 
-    navigate(`/admin/order-details/${orderId}`, {
+    navigate(`${routePrefix}/order-details/${orderId}`, {
       replace: true,
       state: {
         customerId,
@@ -599,14 +675,14 @@ const recalculatedOrder = {
 
   const handleBackClick = () => {
     if (from === "customerDetails") {
-      navigate("/admin/bill-Data", {
+      navigate(`${routePrefix}/bill-Data`, {
         state: { customerId: location.state?.customerId }, // optionally pass back
         replace: true,
       });
     } else if (from === "customer") {
-      navigate("/admin/customers", { replace: true });
+     navigate(`${routePrefix}/customers`, { replace: true });
     } else {
-      navigate("/admin"); // fallback
+     navigate(routePrefix); // fallback
     }
   };
 
@@ -896,7 +972,7 @@ const getUpdatedMetalPrice = (
       localStorage.removeItem("billNumber");
     }
 
-    navigate("/admin/generate-bill", {
+   navigate(`${routePrefix}/generate-bill`, {
       state: {
         fromBillEdit: isFromBillEdit,
         fromBillDetails: location.state?.fromBillDetails || false,
@@ -1856,8 +1932,13 @@ useEffect(() => {
             gap: 3, // spacing between items (like Grid spacing={3})
           }}
         >
-          {Object.entries(order)
+   {Object.entries(order)
   .filter(([key]) => {
+    // Hide Discount field for Sales
+    if (routePrefix === "/sales" && key === "discount") {
+      return false;
+    }
+
     if (!platedOrder) return true;
 
     return !platedHiddenFields.has(key);
@@ -2430,19 +2511,28 @@ if (isEditing) {
             }}
           >
             <Table sx={{ minWidth: 800 /* ensure table doesn’t collapse */ }}>
-              <thead className="bg-gray-200">
-                <tr>
-                  <th className="border px-3 py-2">Order ID</th>
-                  <th className="border px-3 py-2">Item</th>
-                  <th className="border px-3 py-2">Metal</th>
-                  <th className="border px-3 py-2">Weight</th>
-                  <th className="border px-3 py-2">Total</th>
-                  <th className="border px-3 py-2">Worker</th>
-                  <th className="border px-3 py-2">View</th>
-                  <th className="border px-3 py-2">Edit</th>
-                  <th className="border px-3 py-2">Delete</th>
-                </tr>
-              </thead>
+           <thead className="bg-gray-200">
+  <tr>
+    <th className="border px-3 py-2">Order ID</th>
+    <th className="border px-3 py-2">Item</th>
+    <th className="border px-3 py-2">Metal</th>
+    <th className="border px-3 py-2">Weight</th>
+    <th className="border px-3 py-2">Total</th>
+
+    {routePrefix !== "/sales" && (
+      <th className="border px-3 py-2">Worker</th>
+    )}
+
+    <th className="border px-3 py-2">View</th>
+
+    {routePrefix !== "/sales" && (
+      <>
+        <th className="border px-3 py-2">Edit</th>
+        <th className="border px-3 py-2">Delete</th>
+      </>
+    )}
+  </tr>
+</thead>
 
               <TableBody>
                 {ordersList.map((ord) => (
@@ -2493,7 +2583,7 @@ if (isEditing) {
                         {ord.total_item_amount}
                       </div>
                     </TableCell>
-
+{routePrefix !== "/sales" && (
                     <TableCell
                       className="border px-3 py-2 text-center"
                       sx={{ fontSize: "0.95rem" }}
@@ -2522,7 +2612,7 @@ if (isEditing) {
                         )}
                       </div>
                     </TableCell>
-
+)}
                     <TableCell
                       className="border px-3 py-2 text-center"
                       sx={{ fontSize: "0.95rem" }}
@@ -2540,7 +2630,7 @@ if (isEditing) {
                         </IconButton>
                       </div>
                     </TableCell>
-
+{routePrefix !== "/sales" && (
                     <TableCell
                       className="border px-3 py-2 text-center"
                       sx={{ fontSize: "0.95rem" }}
@@ -2618,7 +2708,8 @@ setItemDropdownOpen(false);
                         )}
                       </div>
                     </TableCell>
-
+)}
+{routePrefix !== "/sales" && (
                     <TableCell
                       className="border px-3 py-2 text-center"
                       sx={{ fontSize: "0.95rem" }}
@@ -2643,6 +2734,8 @@ ord.delivery_status === "Canceled" ? (
                         )}
                       </div>
                     </TableCell>
+)}
+
                   </TableRow>
                 ))}
                 <Dialog open={orderOpen} onClose={handleOrderClose}>
@@ -2898,8 +2991,12 @@ ord.delivery_status === "Canceled" ? (
                   <th className="border px-3 py-2">Purity</th>
                   <th className="border px-3 py-2">Metal Price</th>
                   <th className="border px-3 py-2">Amount</th>
+                    {routePrefix !== "/sales" && (
+      <>
                   <th className="border px-3 py-2">Edit</th>
                   <th className="border px-3 py-2">Delete</th>
+                    </>
+    )}
                 </tr>
               </thead>
 
@@ -2987,6 +3084,7 @@ ord.delivery_status === "Canceled" ? (
                       </div>
                     </TableCell>
 
+{routePrefix !== "/sales" && (
                     <TableCell
                       className="border px-3 py-2 text-center"
                       sx={{ fontSize: "0.95rem" }}
@@ -3013,6 +3111,8 @@ ord.delivery_status === "Canceled" ? (
                       </div>
                     </TableCell>
 
+                 )}   
+{routePrefix !== "/sales" && (
                     <TableCell
                       className="border px-3 py-2 text-center"
                       sx={{ fontSize: "0.95rem" }}
@@ -3036,6 +3136,7 @@ ord.delivery_status === "Canceled" ? (
                         )}
                       </div>
                     </TableCell>
+                    )}
                   </TableRow>
                 ))}
                 <Dialog open={oldItemOpen} onClose={handleOldItemClose}>
