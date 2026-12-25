@@ -239,20 +239,28 @@ We hope to serve you again soon!
   if (!loanData) return <div>BACKEND ERROR: ...</div>;
 
 
-  const isOnlyBookingBill =
-  loanData.selectedItems.length > 0 &&
-  loanData.selectedItems.every(
-    (item) => item.itemName?.trim().toLowerCase() === "booking"
-  );
 
+// Check whether an item is Booking
 const isBookingItem = (item: LoanItem) =>
   item.itemName?.trim().toLowerCase() === "booking";
 
+// Check whether all items are Booking
+const isOnlyBookingBill =
+  loanData.selectedItems.length > 0 &&
+  loanData.selectedItems.every((item) => isBookingItem(item));
+
+// Show Metal Rate and ROI if at least one Booking item exists
+const hasBookingItems = loanData.selectedItems.some(
+  (item) => isBookingItem(item)
+);
+
+// Count Booking items
 const bookingItemsCount = loanData.selectedItems.filter(
   (item) => isBookingItem(item)
 ).length;
 
 const showBookingDates = bookingItemsCount > 1;
+
 
 const formatLoanDate = (date?: string) => {
   if (!date) return "-";
@@ -383,6 +391,33 @@ const formatLoanDate = (date?: string) => {
   white-space: normal;
   text-align: center;
   vertical-align: middle;
+}
+
+/* Compact Booking Date column */
+.invoice-table .booking-date-col {
+  width: 12% !important;
+  white-space: nowrap !important;
+  padding: 4px 3px !important;
+}
+
+/* Compact Status column */
+.invoice-table .status-col {
+  width: 8% !important;
+  white-space: nowrap !important;
+  padding: 4px 3px !important;
+}
+
+/* Compact G.Wt column for Booking bills */
+.invoice-table .booking-gwt-col {
+  width: 7% !important;
+  padding: 4px 3px !important;
+}
+
+/* Compact ROI column */
+.invoice-table .booking-roi-col {
+  width: 5% !important;
+  padding: 3px 1px !important;
+  white-space: nowrap !important;
 }
 
   .invoice-table th:nth-child(1),
@@ -531,8 +566,8 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
 <table className="invoice-table min-w-[760px] border border-collapse text-sm mb-6">
               <thead>
               <tr className="bg-[#B45309] text-[#F9FAFB]">
-                {showBookingDates && (
-  <th className="border px-2 py-1 text-white font-bold text-center align-middle text-xs">
+        {showBookingDates && (
+  <th className="booking-date-col border px-1 py-1 text-white font-bold text-center align-middle text-xs">
     Loan Date
   </th>
 )}
@@ -542,17 +577,20 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   Metal
                 </th>
-                            <th className="border px-2 py-1 text-white font-bold text-center align-middle text-xs">
-  Metal Rate
+  {hasBookingItems && (
+  <th className="border px-2 py-1 text-white font-bold text-center align-middle text-xs">
+    Metal Rate
+  </th>
+)}
+               <th className={`${hasBookingItems ? "booking-gwt-col" : ""} border px-2 py-1 text-white font-bold text-center align-middle text-xs`}>
+  G.Wt
 </th>
-                <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
-                  G.Wt
-                </th>
     
-
-<th className="border px-2 py-1 text-white font-bold text-center align-middle text-xs">
+{hasBookingItems && (
+ <th className="booking-roi-col border px-1 py-1 text-white font-bold text-center align-middle text-[10px]">
   ROI
 </th>
+)}
 
 
                {!isOnlyBookingBill && <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
@@ -564,9 +602,7 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
                   Paid
                 </th>
-                <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
-                  Due
-                </th>
+               
                 {!isOnlyBookingBill && (
                  <>
                 <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
@@ -577,9 +613,9 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                 </th>
                  </>
     )}
-                <th className="border px-2 py-1 text-white font-bold  text-center align-middle text-xs">
-                  Status
-                </th>
+               <th className="status-col border px-1 py-1 text-white font-bold text-center align-middle text-xs">
+  Status
+</th>
               </tr>
             </thead>
            
@@ -598,7 +634,7 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
       >
         {/* Individual loan date when multiple bookings exist */}
 {showBookingDates && (
-  <td className="border px-2 py-1 text-[#073d6a] font-bold text-center align-middle text-[12px]">
+  <td className="booking-date-col border px-1 py-1 text-[#073d6a] font-bold text-center align-middle text-[11px]">
     {formatLoanDate(item.loanDate)}
   </td>
 )}
@@ -618,23 +654,29 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
                   : item.metal}
         </td>
 
-        {/* Metal rate per gram */}
-<td className="border px-2 py-1 text-[#073d6a] font-bold text-center align-middle text-[13px]">
-  {item.bookingGoldRate != null
-    ? `₹${Number(item.bookingGoldRate).toLocaleString("en-IN")}`
-    : "-"}
+  {hasBookingItems && (
+  <td className="border px-2 py-1 text-[#073d6a] font-bold text-center align-middle text-[13px]">
+    {booking
+  ? item.bookingGoldRate != null
+    ? Number(item.bookingGoldRate)
+    : "-"
+  : "-"}
+  </td>
+)}
+
+    <td className={`${hasBookingItems ? "booking-gwt-col" : ""} border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]`}>
+  {item.gross_weight}
 </td>
 
-        <td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
-          {item.gross_weight}
-        </td>
-
-        {/* Rate of interest */}
-<td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
-  {item.rate_of_interest != null
-    ? `${item.rate_of_interest}%`
+   {hasBookingItems && (
+ <td className="booking-roi-col border px-1 py-1 text-[#734d06] font-bold text-center align-middle text-[11px]">
+  {booking
+    ? item.rate_of_interest != null
+      ? `${Math.abs(Number(item.rate_of_interest))}%`
+      : "-"
     : "-"}
 </td>
+)}
 
         {!isOnlyBookingBill && (
           <td className="border px-2 py-1 text-[#734d06] font-bold text-center align-middle text-[13px]">
@@ -650,10 +692,7 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
           {item.paid_amount}
         </td>
 
-        <td className="border px-2 py-1 text-[#603606] font-bold text-center align-middle text-[13px]">
-          {item.due_amount}
-        </td>
-
+      
         {!isOnlyBookingBill && (
           <>
             <td className="border px-2 py-1 text-[#062a55] font-bold text-center align-middle text-[13px]">
@@ -666,9 +705,9 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
           </>
         )}
 
-        <td className="border px-2 py-1 text-[#082f5f] font-bold text-center align-middle text-[13px]">
-          {item.deliveryStatus}
-        </td>
+      <td className="status-col border px-1 py-1 text-[#082f5f] font-bold text-center align-middle text-[11px]">
+  {item.deliveryStatus}
+</td>
       </tr>
     );
   })}
@@ -737,27 +776,58 @@ className="mx-auto mt-4 max-w-[800px] rounded-md bg-white p-3 shadow-2xl md:mt-1
             </table>
           </div>
         </div>
-        <div className="mt-6 text-xs text-gray-900 text-[16px] ml-10">
-          <div className="p-5 text-center inline-block border-b border-gray-500 pb-1 ">
-            <h6 className="text-base">
-              మా వద్ద చేయించిన{" "}
-              <span className="font-bold text-[#045a1b]">91.6 హాల్‌మార్క్</span>{" "}
-              గోల్డ్ ఆభరణాలు తిరిగి{" "}
-              <span className="font-bold text-[#045a1b]"> 90% </span> సోక్కం
-              ఇవ్వబడును.
-            </h6>
-            <h6 className="text-base">
-              మా వద్ద చెయించిన్న{" "}
-              <span className="font-bold text-[#045a1b]">☆</span> మరియు{" "}
-              <span className="font-bold text-[#045a1b]">HJ</span> పట్టీలు{" "}
-              తిరిగి <span className="font-bold text-[#045a1b]">80%</span>{" "}
-              సోక్కం ఇవ్వబడును.
-            </h6>
-          </div>
-          <h5 className="text-base mt-4 text-center">
-            Thank you for your order! We appreciate your trust.
-          </h5>
-        </div>
+       
+<div className="mt-6 text-xs text-gray-900 text-[16px] px-3">
+
+  {hasBookingItems ? (
+    /* Booking Bill Notes */
+    <div className="text-center border-b border-gray-500 pb-3">
+      <h6 className="text-base font-semibold leading-relaxed">
+        బుకింగ్ మొత్తంపై వడ్డీ ప్రయోజనం వర్తిస్తుంది.
+        బుకింగ్ చేసిన బంగారం లేదా వెండితో ఎలాంటి ఆభరణాలు
+        తయారు చేయించుకోని పక్షంలో, ఇప్పటివరకు పొందిన
+        వడ్డీ ప్రయోజనం తుది సెటిల్‌మెంట్ మొత్తంలో
+        మినహాయించబడుతుంది.
+      </h6>
+
+      <h6 className="text-base font-semibold leading-relaxed mt-2">
+        Interest benefit is applicable on the total booking
+        amount. If no ornaments are made using the booked
+        metal (Gold or Silver), the interest benefit will be
+        deducted from the final settlement.
+      </h6>
+    </div>
+  ) : (
+    /* Normal Jewellery Bill Notes */
+    <div className="text-center border-b border-gray-500 pb-1">
+      <h6 className="text-base">
+        మా వద్ద చేయించిన{" "}
+        <span className="font-bold text-[#045a1b]">
+          91.6 హాల్‌మార్క్
+        </span>{" "}
+        గోల్డ్ ఆభరణాలు తిరిగి{" "}
+        <span className="font-bold text-[#045a1b]">90%</span>{" "}
+        సోక్కం ఇవ్వబడును.
+      </h6>
+
+      <h6 className="text-base">
+        మా వద్ద చేయించిన{" "}
+        <span className="font-bold text-[#045a1b]">☆</span>
+        {" "}మరియు{" "}
+        <span className="font-bold text-[#045a1b]">HJ</span>
+        {" "}పట్టీలు తిరిగి{" "}
+        <span className="font-bold text-[#045a1b]">80%</span>
+        {" "}సోక్కం ఇవ్వబడును.
+      </h6>
+    </div>
+  )}
+
+  <h5 className="text-base mt-4 text-center">
+    Thank you for your order! We appreciate your trust.
+  </h5>
+
+</div>
+
       </div>
 
       <div className="text-center mt-12 print:hidden">
